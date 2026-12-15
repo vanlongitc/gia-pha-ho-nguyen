@@ -435,13 +435,13 @@ export function App() {
         <div className="relative w-full max-w-xl">
           <img
             src="/images/ui-title-banner.png"
-            alt="Gia phả dòng tộc"
+            alt="Gia phả họ Nguyễn"
             className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
           />
         </div>
         <div className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center">
           <h1 className="font-display font-bold text-xl text-red-900">
-            Gia phả dòng tộc
+            Gia phả họ Nguyễn
           </h1>
           <p className="mt-2 text-sm text-stone-600 leading-relaxed">
             Phả đồ chỉ dành cho người trong họ. Vui lòng nhập mật khẩu Thành viên
@@ -546,7 +546,7 @@ export function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-sm sm:text-lg tracking-tight text-amber-100 truncate">
-                  GIA PHẢ DÒNG TỘC
+                  GIA PHẢ HỌ {(store.settings.ten_ho?.trim() || 'NGUYỄN').toUpperCase()}
                 </h1>
                 {/* Realtime Connection Pill */}
                 <span
