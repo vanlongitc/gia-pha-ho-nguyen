@@ -262,7 +262,7 @@ function normalizeConfirmationRow(row: any): MemberConfirmation {
 export type RealtimeStatus = 'connecting' | 'connected' | 'local' | 'error';
 
 export function useGenealogyStore() {
-  const bundledMembers = useMemo(() => parseMembersCsv(rawBundledCsv), []);
+  const bundledMembers = useMemo<Member[]>(() => [], []);
 
   const [members, setMembers] = useState<Member[]>(() => {
     if (!isSupabaseConfigured) {
@@ -466,8 +466,8 @@ export function useGenealogyStore() {
           setSupabaseNeedsSeed(false);
         } else {
           // Table exists on Supabase but hasn't been seeded yet
-          setMembers(bundledMembers);
-          setSupabaseNeedsSeed(true);
+          setMembers([]);
+          setSupabaseNeedsSeed(false);
         }
 
         if (!reqsRes.error && reqsRes.data) {
