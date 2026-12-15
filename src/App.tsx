@@ -541,7 +541,7 @@ export function App() {
           {/* Brand Title & Realtime Indicator */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/60 flex items-center justify-center font-serif font-extrabold text-amber-300 text-base sm:text-lg shrink-0 shadow-inner">
-              {(store.settings.ten_ho?.trim() || 'MẪU').charAt(0).toUpperCase()}
+              {(store.settings.ten_ho?.trim() || 'Nguyễn').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
