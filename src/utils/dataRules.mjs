@@ -16,8 +16,7 @@ export const DATA_RULES = [
   { code: 'R2', level: 'block', label: 'Bố/chồng/mẹ đã nối tới người có thật, đúng vai trò' },
   { code: 'R3', level: 'block', label: 'Đời con = đời bố/mẹ + 1; đời vợ = đời chồng' },
   { code: 'R4', level: 'warn', label: 'Bố có từ 2 vợ thì con phải gán mẹ (chặn xuất bản cuối)' },
-  { code: 'R5a', level: 'block', label: 'Đời 1–3 không được ghi còn sống' },
-  { code: 'R5b', level: 'warn', label: 'Đời 4 còn sống, hoặc còn sống quá 100 tuổi — cần xác nhận' },
+  { code: 'R5b', level: 'warn', label: 'Còn sống trên 100 tuổi - cần xác nhận' },
   { code: 'R6', level: 'warn', label: 'Năm mất ≥ năm sinh; con sinh khi bố ≥ 15 tuổi, không quá 1 năm sau khi bố mất' },
   { code: 'R7', level: 'block', label: 'Không vòng lặp bố–con' },
   { code: 'R8', level: 'block', label: 'Số liệu đầu trang/ảnh in khớp members tại lúc in' },
@@ -228,24 +227,19 @@ export function checkDataRules(members, opts = {}) {
       }
     }
 
-    // --- R5: còn sống theo đời/tuổi ---
-    if (m.trang_thai === 'con_song') {
-      if (doi >= 1 && doi <= 3) {
-        push('R5a', m, `Đời ${doi} không được ghi còn sống.`);
-      } else {
-        const by = extractYear(m.nam_sinh);
-        const age = by ? nowYear - by : null;
-        if (doi === 4 || (age !== null && age > 100)) {
-          push(
-            'R5b',
-            m,
-            doi === 4
-              ? `Đời 4 đang ghi còn sống${by ? ` (sinh ${by}, khoảng ${age} tuổi)` : ' (chưa có năm sinh)'} — cần cả họ xác nhận.`
-              : `Còn sống khoảng ${age} tuổi (sinh ${by}) — cần xác nhận.`,
-          );
-        }
-      }
-    }
+  // --- R5: Kiểm tra tuổi, không giới hạn theo đời ---
+if (m.trang_thai === 'con_song') {
+  const by = extractYear(m.nam_sinh);
+  const age = by ? nowYear - by : null;
+
+  if (age !== null && age > 100) {
+    push(
+      'R5b',
+      m,
+      `Còn sống khoảng ${age} tuổi (sinh ${by}) - cần xác nhận.`,
+    );
+  }
+}
 
     // --- R6: năm sinh/mất + tuổi bố ---
     const birthYear = extractYear(m.nam_sinh);
