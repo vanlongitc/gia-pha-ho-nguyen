@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Gia Phả Dòng Tộc",
-  "short_name": "Gia Phả Dòng Tộc",
-  "description": "Ứng dụng quản lý và tra cứu gia phả dòng tộc Dòng Tộc dạng Org Chart real-time",
+  "name": "Gia Phả Họ Nguyễn",
+  "short_name": "Gia Phả Họ Nguyễn",
+  "description": "Lưu giữ cội nguồn và kết nối các thế hệ dòng họ Nguyễn",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
