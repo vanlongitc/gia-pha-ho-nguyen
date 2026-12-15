@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import rawBundledCsv from '../../data/gia-pha-mau.csv?raw';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { loginEmailFor, missingLoginEmailVar } from '../lib/loginAccounts';
 import {
@@ -19,7 +18,6 @@ import {
   UserRole,
   XacNhanStatus,
 } from '../types/genealogy';
-import { parseMembersCsv } from '../utils/csv';
 import {
   CHANGE_CONTEXT_COLUMNS,
   isMissingChangeContextColumnError,
