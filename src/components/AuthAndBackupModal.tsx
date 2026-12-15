@@ -48,10 +48,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 }) => {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
-
+  const [busy, setBusy] = useState(false);
+  
   if (!open) return null;
 
-  const [busy, setBusy] = useState(false);
   const doLogin = async (asAdmin: boolean) => {
     setBusy(true);
     const matched = await onLogin(password, asAdmin);
