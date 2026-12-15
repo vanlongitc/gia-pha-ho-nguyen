@@ -18,6 +18,7 @@ const mjsTests = [
   'scripts/test-xung-ho.mjs',
 ];
 const tsTests = [
+  "scripts/test-extended.ts",
   'scripts/test-diff-compare.ts',
   'scripts/test-xac-nhan-016.ts',
   'scripts/test-xac-nhan-gio.ts',

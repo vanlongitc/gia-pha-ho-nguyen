@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 import { Member } from '../types/genealogy';
 import { computeEldestSonIds, getPersonSymbols } from './genealogyRules';
 
@@ -191,9 +192,9 @@ export function buildOrgTreeLayout(
   const primaryCandidates: Member[] = [];
 
   for (const m of members) {
-    if (m.vai_tro === 'vo_dau') {
+    if (inLaw(m)) {
       const husband = m.id_chong ? byId.get(m.id_chong) : undefined;
-      if (husband && husband.vai_tro === 'xuat_dinh') {
+      if (husband && husband.vai_tro === (m.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh')) {
         const list = wivesByHusband.get(husband.id) ?? [];
         list.push(m);
         wivesByHusband.set(husband.id, list);
@@ -213,10 +214,10 @@ export function buildOrgTreeLayout(
   const roots: Member[] = [];
 
   for (const m of primaryCandidates) {
-    const father = m.id_bo ? byId.get(m.id_bo) : undefined;
+    const father = byId.get(branchParent(m, byId));
     // Parent is usually an xuat_dinh father; a con_gai mother is also allowed
     // (documented exception: con nối theo mẹ).
-    if (father && father.vai_tro !== 'vo_dau' && father.id !== m.id) {
+    if (father && !inLaw(father) && father.id !== m.id) {
       const list = childrenByFather.get(father.id) ?? [];
       list.push(m);
       childrenByFather.set(father.id, list);
@@ -240,7 +241,7 @@ export function buildOrgTreeLayout(
   if (focusedRootId) {
     const target = byId.get(focusedRootId);
     if (target) {
-      if (target.vai_tro === 'vo_dau' && target.id_chong && byId.get(target.id_chong)) {
+      if (inLaw(target) && target.id_chong && byId.get(target.id_chong)) {
         activeRoots = [byId.get(target.id_chong)!];
       } else {
         activeRoots = [target];
@@ -591,7 +592,7 @@ export function getDefaultCollapsedIds(members: Member[], rootDoi = 1): Set<stri
   const maxOpenDoi = rootDoi + 3; // e.g., rootDoi=1 -> cards up to Đời 4 are shown; children of Đời 4 (which are Đời 5) are collapsed
   const collapsed = new Set<string>();
   for (const m of members) {
-    if (m.vai_tro === 'xuat_dinh' && m.doi >= maxOpenDoi) {
+    if (!inLaw(m) && m.doi >= maxOpenDoi) {
       collapsed.add(m.id);
     }
   }
@@ -612,7 +613,7 @@ export function expandAncestorsOf(
   if (!curr) return next;
 
   // If target is a wife, start from her husband
-  if (curr.vai_tro === 'vo_dau' && curr.id_chong) {
+  if (inLaw(curr) && curr.id_chong) {
     const h = byId.get(curr.id_chong);
     if (h) curr = h;
   }
@@ -620,8 +621,9 @@ export function expandAncestorsOf(
   const visited = new Set<string>();
   while (curr && curr.id_bo && !visited.has(curr.id)) {
     visited.add(curr.id);
-    next.delete(curr.id_bo);
-    curr = byId.get(curr.id_bo);
+    const parentId = branchParent(curr, byId);
+    next.delete(parentId);
+    curr = byId.get(parentId);
   }
   return next;
 }

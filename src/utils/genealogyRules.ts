@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 import { DataWarning, Member } from '../types/genealogy';
 
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
@@ -139,6 +140,14 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
   const warnings: DataWarning[] = [];
 
   for (const m of members) {
+    if (m.vai_tro === 'con_re') {
+      const wife = byId.get(m.id_chong);
+      if (wife?.vai_tro !== 'con_gai' || wife.doi !== m.doi) warnings.push({
+        id: 'partner-' + m.id, category: 'broken_link', memberId: m.id,
+        memberName: m.ho_ten, doi: m.doi, vaiTro: m.vai_tro,
+        message: 'Con rể cần nối với hồ sơ vợ cùng đời.',
+      });
+    }
     // 1. Đứt đường dẫn (Broken links)
     if (m.vai_tro === 'vo_dau') {
       if (!m.id_chong) {
@@ -187,7 +196,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
       }
     }
 
-    if (m.vai_tro !== 'vo_dau') {
+    if (!inLaw(m)) {
       if (m.id_bo) {
         const father = byId.get(m.id_bo);
         if (!father) {
@@ -200,7 +209,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             vaiTro: m.vai_tro,
             message: `Người thân đã chọn không tồn tại hoặc không đúng vai trò.`,
           });
-        } else if (father.vai_tro !== 'xuat_dinh' && !isMotherLink(father)) {
+        } else if (father.vai_tro !== 'xuat_dinh' && father.vai_tro !== 'con_re' && !isMotherLink(father)) {
           warnings.push({
             id: `wrong-father-${m.id}`,
             category: 'broken_link',
@@ -260,7 +269,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             message: `Mẹ ${mother.ho_ten} không phải vợ của bố — kiểm tra lại gán mẹ.`,
           });
         }
-      } else if (!(mother.vai_tro === 'con_gai' && m.id_bo === mother.id)) {
+      } else if (!(mother.vai_tro === 'con_gai' && (m.id_bo === mother.id || byId.get(m.id_bo)?.id_chong === mother.id))) {
         warnings.push({
           id: `wrong-mother-${m.id}`,
           category: 'broken_link',
@@ -304,7 +313,11 @@ export function validateNewMember(
 ): { ok: boolean; error?: string } {
   const byId = new Map(members.map((m) => [m.id, m]));
   if (!data.ho_ten.trim()) return { ok: false, error: 'Họ và tên không được để trống.' };
-  if (data.vai_tro === 'vo_dau') {
+  if (data.vai_tro === 'con_re') {
+    const wife = byId.get(data.id_chong);
+    if (wife?.vai_tro !== 'con_gai' || wife.doi !== data.doi || data.gioi_tinh !== 'Nam')
+      return {ok:false,error:'Con rể phải nối với vợ cùng đời.'};
+  } else if (data.vai_tro === 'vo_dau') {
     if (!data.id_chong.trim()) {
       return { ok: false, error: 'Vợ / Con dâu bắt buộc phải có Mã Chồng (id_chong).' };
     }
@@ -329,7 +342,7 @@ export function validateNewMember(
     if (!father) {
       return { ok: false, error: `Người thân đã chọn không tồn tại.` };
     }
-    if (father.vai_tro !== 'xuat_dinh' && !isMotherLink(father)) {
+    if (father.vai_tro !== 'xuat_dinh' && father.vai_tro !== 'con_re' && !isMotherLink(father)) {
       return { ok: false, error: 'Bố phải là suất đinh (hoặc mẹ, trong trường hợp nối theo mẹ đã xác nhận).' };
     }
     if (father.doi !== data.doi - 1) {
@@ -354,10 +367,11 @@ export function validateNewMember(
 export function canAddMember(
   members: Member[],
   current: Member,
-  targetType: 'xuat_dinh' | 'vo_dau' | 'con_gai',
+  targetType: Member['vai_tro'],
 ): boolean {
+  if (targetType === 'con_re') return current.vai_tro === 'con_gai';
   if (targetType === 'vo_dau') return current.vai_tro === 'xuat_dinh';
-  return current.vai_tro === 'xuat_dinh';
+  return current.vai_tro !== 'vo_dau';
 }
 
 /** Extract the birth year from nam_sinh ("1947" or a date starting with a year). */
@@ -425,7 +439,7 @@ export interface FamilyRelations {
   father: Member | null;
   /** Mẹ theo id_me; trường hợp nối theo mẹ thì là mẹ con_gai ở id_bo. */
   mother: Member | null;
-  /** Hàng id_bo thô (bố suất đinh hoặc mẹ con_gai nối theo mẹ). */
+  /** Người trong họ dùng để nối nhánh, có thể khác cha ruột. */
   parentLink: Member | null;
   /** Các vợ của bố (để Admin chọn mẹ khi id_me còn trống). */
   fatherWives: Member[];
@@ -450,8 +464,9 @@ export function getFamilyRelations(members: Member[], memberId: string): FamilyR
       daughters: [],
     };
   }
-  const parentLink = member.id_bo ? (byId.get(member.id_bo) ?? null) : null;
-  const father = parentLink && parentLink.vai_tro === 'xuat_dinh' ? parentLink : null;
+  const parentLink = byId.get(branchParent(member, byId)) ?? null;
+  const biological = byId.get(member.id_bo);
+  const father = biological?.vai_tro === 'con_re' ? biological : parentLink && parentLink.vai_tro === 'xuat_dinh' ? parentLink : null;
   // Mẹ: ưu tiên id_me; nối theo mẹ (id_bo trỏ về mẹ con_gai) thì mẹ chính là
   // hàng id_bo — không hiện trùng một người ở cả dòng Bố lẫn dòng Mẹ.
   const mother =
@@ -463,19 +478,19 @@ export function getFamilyRelations(members: Member[], memberId: string): FamilyR
         .sort((a, b) => (a.thu_tu ?? 999) - (b.thu_tu ?? 999))
     : [];
   let spouse: Member | null = null;
-  if (member.vai_tro === 'xuat_dinh') {
-    spouse = members.find((m) => m.vai_tro === 'vo_dau' && m.id_chong === member.id) ?? null;
-  } else if (member.vai_tro === 'vo_dau' && member.id_chong) {
+  if (!inLaw(member)) {
+    spouse = members.find((m) => inLaw(m) && m.id_chong === member.id) ?? null;
+  } else if (inLaw(member) && member.id_chong) {
     spouse = byId.get(member.id_chong) ?? null;
   }
   // Con của một người: suất đinh/con_gai theo bố/mẹ (cây vẫn nhóm theo bố);
   // vợ/con dâu theo id_me (các con đã gán mẹ là người này).
   const children = members
-    .filter((m) => (member.vai_tro === 'vo_dau' ? m.id_me === member.id : m.id_bo === member.id))
+    .filter((m) => (member.vai_tro === 'vo_dau' ? m.id_me === member.id : m.id_bo === member.id || m.id_me === member.id))
     .sort((a, b) => (a.thu_tu ?? 999) - (b.thu_tu ?? 999));
   const siblings = parentLink
     ? members
-        .filter((m) => m.id !== member.id && m.id_bo === parentLink.id)
+        .filter((m) => m.id !== member.id && branchParent(m,byId) === parentLink.id)
         .sort((a, b) => (a.thu_tu ?? 999) - (b.thu_tu ?? 999))
     : [];
   const daughters = children.filter((c) => c.vai_tro === 'con_gai');
@@ -591,6 +606,11 @@ export function buildLunarAnniversaryCalendar(members: Member[]): {
 } {
   const byId = new Map(members.map((m) => [m.id, m]));
   const spouseOrFatherInfo = (m: Member): string => {
+    if (m.vai_tro === 'con_re' && m.id_chong) return 'Vợ: ' + (byId.get(m.id_chong)?.ho_ten ?? '');
+    if (m.vai_tro === 'con_gai') {
+      const husband = members.find(x => x.vai_tro === 'con_re' && x.id_chong === m.id);
+      if (husband) return 'Chồng: ' + husband.ho_ten;
+    }
     if (m.vai_tro === 'vo_dau' && m.id_chong) {
       const h = byId.get(m.id_chong);
       if (h) return `Chồng: ${h.ho_ten}`;

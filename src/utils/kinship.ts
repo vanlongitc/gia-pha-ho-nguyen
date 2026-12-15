@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 /**
  * Tính xưng hô giữa hai người trong gia phả (lối miền Bắc).
  *
@@ -55,7 +56,7 @@ function bloodChain(m: Member, ctx: Ctx): { chain: Member[]; brokenAt: Member | 
   const seen = new Set([m.id]);
   let cur = m;
   while (cur.id_bo) {
-    const parent = ctx.byId.get(cur.id_bo);
+    const parent = ctx.byId.get(branchParent(cur,ctx.byId));
     if (!parent) return { chain, brokenAt: cur };
     if (seen.has(parent.id)) break;
     seen.add(parent.id);
@@ -67,9 +68,9 @@ function bloodChain(m: Member, ctx: Ctx): { chain: Member[]; brokenAt: Member | 
 
 /** Người đứng trong đường máu thay cho m: vợ thì là chồng, còn lại là chính m. */
 function anchorOf(m: Member, ctx: Ctx): Member | null {
-  if (m.vai_tro !== 'vo_dau') return m;
+  if (!inLaw(m)) return m;
   const h = m.id_chong ? ctx.byId.get(m.id_chong) : undefined;
-  return h && h.vai_tro !== 'vo_dau' ? h : null;
+  return h && !inLaw(h) ? h : null;
 }
 
 const pickByGender = (g: Gender, male: string, female: string, unknown: string) =>
@@ -244,7 +245,30 @@ function callTerm(a: Member, b: Member, ctx: Ctx): Term {
   const pb = anchorOf(b, ctx);
   if (!pa || !pb) {
     const w = !pa ? a : b;
-    return { name: N.notConnected, why: `${w.ho_ten} là con dâu nhưng chưa nối chồng.` };
+    return { name: N.notConnected, why: `${w.ho_ten} chưa nối vợ/chồng.` };
+  }
+  if (a.vai_tro === 'con_re' || b.vai_tro === 'con_re') {
+    const husband = a.vai_tro === 'con_re' ? a : b;
+    const other = husband === a ? b : a;
+    const wife = ctx.byId.get(husband.id_chong)!;
+    const reverse = husband === b;
+    if (other === wife || other.id === wife.id)
+      return {name: reverse ? N.husband : N.wife, why: 'Hai người là vợ chồng.'};
+    if (other.vai_tro === 'vo_dau' && ctx.byId.get(other.id_chong)?.id_bo === husband.id)
+      return {name: reverse ? N.fatherInLaw : 'Con dâu', why: 'Vợ của con trai.'};
+    if (other.id_bo === husband.id)
+      return {name: reverse ? N.father : descendantTerm(1, other, 'noi'), why: 'Quan hệ cha con.'};
+    if (other.id_bo === wife.id || other.id_me === wife.id)
+      return {name: N.unknown, why: 'Chưa xác nhận quan hệ cha con với người chồng này.'};
+    if (wife.id_bo === other.id || wife.id_me === other.id)
+      return {name: reverse ? 'Con rể' : genderOf(other) === 'female' ? 'Mẹ vợ' : 'Bố vợ', why: 'Cha mẹ của vợ.'};
+    if (pa.id === pb.id) return {name: N.unknownOrder, why: 'Cùng liên kết với một người vợ.'};
+    const term = bloodTerm(pa,pb,ctx);
+    if (reverse && term.name === N.grandmother.noi) return {name:N.grandfather.noi,why:term.why};
+    if (reverse && term.name === N.grandmother.ngoai) return {name:N.grandfather.ngoai,why:term.why};
+    if (reverse && term.name === N.elderSister) return {name:'Anh rể',why:term.why};
+    if (reverse && term.name === N.youngerSister) return {name:'Em rể',why:term.why};
+    return term;
   }
   const aWife = a.vai_tro === 'vo_dau';
   const bWife = b.vai_tro === 'vo_dau';

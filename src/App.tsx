@@ -1,3 +1,4 @@
+import { maternalIds } from './utils/relations';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -124,7 +125,7 @@ export function App() {
   const [proposalState, setProposalState] = useState<{
     open: boolean;
     member: Member | null;
-    mode: 'edit' | 'add_child' | 'add_spouse';
+    mode: 'edit' | 'add_child' | 'add_spouse' | 'daughter' | 'sibling';
     /** Gửi từ trang xác nhận theo chi: type='xac_nhan', ẩn SĐT/địa chỉ. */
     fromConfirmation?: boolean;
     senderName?: string;
@@ -201,7 +202,10 @@ export function App() {
   }, [searchQuery, store.members]);
 
   // Multi-criteria Filter calculation
+  const [familyFilter, setFamilyFilter] = useState('all');
+  const maternal = useMemo(() => maternalIds(store.members), [store.members]);
   const isAnyFilterActive =
+    familyFilter !== 'all' ||
     filterDoi !== 'all' ||
     filterStatus !== 'all' ||
     filterAcademic !== 'all' ||
@@ -210,6 +214,7 @@ export function App() {
   const filteredMembers = useMemo(() => {
     if (!isAnyFilterActive) return [];
     return store.members.filter((m) => {
+      if (familyFilter === 'ngoai' ? !maternal.has(m.id) : familyFilter !== 'all' && familyFilter !== m.vai_tro) return false;
       if (filterDoi !== 'all' && m.doi !== filterDoi) return false;
       if (filterStatus !== 'all' && m.trang_thai !== filterStatus) return false;
       if (filterAcademic === 'hoc_vi' && !m.hoc_vi.trim() && !m.hoc_ham.trim()) return false;
@@ -223,7 +228,7 @@ export function App() {
       return true;
     });
   }, [
-    filterAcademic,
+    familyFilter, maternal, filterAcademic,
     filterDoi,
     filterNeedsCheck,
     filterStatus,
@@ -254,6 +259,7 @@ export function App() {
   };
 
   const resetFilters = () => {
+    setFamilyFilter('all');
     setFilterDoi('all');
     setFilterStatus('all');
     setFilterAcademic('all');
@@ -381,7 +387,7 @@ export function App() {
                     ? 'Suất đinh'
                     : m.vai_tro === 'vo_dau'
                       ? 'Vợ/Dâu'
-                      : 'Con gái'}
+                      : m.vai_tro === 'con_re' ? 'Con rể' : 'Con gái'}
                 </span>
               </button>
             ))
@@ -882,6 +888,13 @@ export function App() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold text-red-900">Bộ lọc phả đồ:</span>
 
+            <select aria-label="Quan hệ" className="px-2 py-1 rounded-lg border border-amber-300 bg-white font-semibold"
+              value={familyFilter} onChange={e => setFamilyFilter(e.target.value)}>
+              <option value="all">Tất cả quan hệ</option>
+              <option value="vo_dau">Con dâu</option>
+              <option value="con_re">Con rể</option>
+              <option value="ngoai">Nhánh ngoại</option>
+            </select>
             <select
               value={filterDoi}
               onChange={(e) =>

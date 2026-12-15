@@ -54,7 +54,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   if (!open || !draft) return null;
 
   const xuatDinhCandidates = allMembers
-    .filter((m) => m.vai_tro === 'xuat_dinh' && m.id !== draft.id)
+    .filter((m) => m.vai_tro === (draft.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') && m.id !== draft.id)
     .sort((a, b) => a.doi - b.doi || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
   // Ứng viên Bố gồm cả mẹ con_gai (nối theo mẹ, vd con nối theo mẹ).
   const fatherCandidates = allMembers
@@ -63,7 +63,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   // Ứng viên Mẹ: các vợ của bố hiện tại; nối theo mẹ thì chính mẹ con_gai đó.
   const draftFather = draft.id_bo ? allMembers.find((m) => m.id === draft.id_bo) : undefined;
   const motherCandidates =
-    draftFather?.vai_tro === 'con_gai'
+    draftFather?.vai_tro === 'con_re' ? allMembers.filter(m => m.id === draftFather.id_chong) : draftFather?.vai_tro === 'con_gai'
       ? [draftFather]
       : draftFather
         ? allMembers
@@ -155,19 +155,20 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                             ? {
                                 ...prev,
                                 vai_tro: vt,
-                                gioi_tinh: vt === 'xuat_dinh' ? 'Nam' : 'Nu',
-                                id_bo: vt === 'vo_dau' ? '' : prev.id_bo,
-                                id_chong: vt === 'vo_dau' ? prev.id_chong : '',
-                                id_me: vt === 'vo_dau' ? '' : prev.id_me,
+                                gioi_tinh: vt === 'xuat_dinh' || vt === 'con_re' ? 'Nam' : 'Nu',
+                                id_bo: vt === 'vo_dau' || vt === 'con_re' ? '' : prev.id_bo,
+                                id_chong: vt === 'vo_dau' || vt === 'con_re' ? prev.id_chong : '',
+                                id_me: vt === 'vo_dau' || vt === 'con_re' ? '' : prev.id_me,
                               }
                             : prev
                         );
                       }}
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
                     >
-                      <option value="xuat_dinh">xuat_dinh (Đỏ - Đàn ông suất đinh)</option>
-                      <option value="vo_dau">vo_dau (Đen - Vợ / Con dâu)</option>
-                      <option value="con_gai">con_gai (Xanh - Con gái)</option>
+                      <option value="xuat_dinh">Suất đinh</option>
+                      <option value="vo_dau">Vợ / Con dâu</option>
+                      <option value="con_gai">Con gái</option>
+                      <option value="con_re">Chồng / Con rể</option>
                     </select>
                   </div>
                 );
@@ -221,7 +222,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                     <label className="block font-bold text-stone-700 mb-1">{label}</label>
                     <select
                       value={draft.id_me}
-                      disabled={draft.vai_tro === 'vo_dau'}
+                      disabled={draft.vai_tro === 'vo_dau' || draft.vai_tro === 'con_re'}
                       onChange={(e) =>
                         setDraft((prev) => (prev ? { ...prev, id_me: e.target.value } : prev))
                       }
@@ -251,6 +252,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               }
 
               if (col === 'id_bo' || col === 'id_chong') {
+                if ((col === 'id_chong') !== (draft.vai_tro === 'con_re' || draft.vai_tro === 'vo_dau')) return null;
                 const candidates = col === 'id_bo' ? fatherCandidates : xuatDinhCandidates;
                 return (
                   <div key={col}>
@@ -270,7 +272,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                             // Đổi bố thì gán lại mẹ: nối theo mẹ -> chính mẹ;
                             // bố đúng 1 vợ -> vợ đó; nhiều vợ/chưa có vợ -> trống
                             // (trừ khi mẹ hiện tại vẫn là vợ của bố mới).
-                            if (refMember?.vai_tro === 'con_gai') {
+                            if (refMember?.vai_tro === 'con_re') next.id_me = refMember.id_chong;
+                            else if (refMember?.vai_tro === 'con_gai') {
                               next.id_me = refMember.id;
                             } else if (refMember) {
                               const wives = allMembers.filter(

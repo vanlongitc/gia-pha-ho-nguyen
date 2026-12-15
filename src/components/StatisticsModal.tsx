@@ -23,7 +23,7 @@ function martyrYears(m: Member): string {
 
 export function StatisticsModal({ open, onClose, members }: Props) {
   const stats = useMemo(() => {
-    const byGeneration = new Map<number, { xuat_dinh: number; vo_dau: number; con_gai: number }>();
+    const byGeneration = new Map<number, { xuat_dinh: number; vo_dau: number; con_re: number; con_gai: number }>();
     let total = 0;
     let alive = 0;
     let deceased = 0;
@@ -34,15 +34,17 @@ export function StatisticsModal({ open, onClose, members }: Props) {
       else deceased++;
       if (isMartyr(m)) martyrs.push(m);
       if (!byGeneration.has(m.doi)) {
-        byGeneration.set(m.doi, { xuat_dinh: 0, vo_dau: 0, con_gai: 0 });
+        byGeneration.set(m.doi, { xuat_dinh: 0, vo_dau: 0, con_re: 0, con_gai: 0 });
       }
       const g = byGeneration.get(m.doi)!;
       if (m.vai_tro === 'xuat_dinh') g.xuat_dinh++;
       else if (m.vai_tro === 'vo_dau') g.vo_dau++;
+      else if (m.vai_tro === 'con_re') g.con_re++;
       else g.con_gai++;
     }
     martyrs.sort((a, b) => a.doi - b.doi || (a.nam_sinh || '').localeCompare(b.nam_sinh || ''));
     return {
+      blood: members.filter(m => m.vai_tro === 'con_gai' || m.vai_tro === 'xuat_dinh').length,
       total,
       alive,
       deceased,
@@ -79,7 +81,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-center">
               <div className="text-2xl font-extrabold text-stone-900">{stats.total}</div>
-              <div className="text-xs font-medium text-stone-600">Tổng người</div>
+              <div className="text-xs font-medium text-stone-600">Tổng người · {stats.blood} cùng huyết thống</div>
             </div>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center">
               <div className="text-2xl font-extrabold text-emerald-800">{stats.alive}</div>
@@ -123,6 +125,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
                 <th className="px-2 py-2 text-right font-semibold">Suất đinh (Đỏ)</th>
                 <th className="px-2 py-2 text-right font-semibold">Vợ / Con dâu (Đen)</th>
                 <th className="px-2 py-2 text-right font-semibold">Con gái (Xanh)</th>
+                <th>Con rể</th><th>Huyết thống</th>
               </tr>
             </thead>
             <tbody>
@@ -131,7 +134,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
                   <td className="px-2 py-1.5">
                     <strong>Đời {doi}</strong>
                   </td>
-                  <td className="px-2 py-1.5 text-right">{g.xuat_dinh + g.vo_dau + g.con_gai}</td>
+                  <td className="px-2 py-1.5 text-right">{g.xuat_dinh + g.vo_dau + g.con_re + g.con_gai}</td>
                   <td className="px-2 py-1.5 text-right">
                     <span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-700 mr-1.5 align-middle" />
                     {g.xuat_dinh}
@@ -144,6 +147,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
                     <span className="inline-block w-2.5 h-2.5 rounded-sm bg-sky-700 mr-1.5 align-middle" />
                     {g.con_gai}
                   </td>
+                  <td className="text-center">{g.con_re}</td><td className="text-center">{g.con_gai + g.xuat_dinh}</td>
                 </tr>
               ))}
             </tbody>

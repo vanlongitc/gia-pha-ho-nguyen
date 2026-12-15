@@ -64,7 +64,7 @@ for (const m of members) {
   else byId.set(m.id, m);
 
   if (!m.ho_ten) errors.push(`Dòng ${m._line} (${m.id}): Thiếu ho_ten.`);
-  if (!['xuat_dinh', 'vo_dau', 'con_gai'].includes(m.vai_tro)) {
+  if (!['xuat_dinh', 'vo_dau', 'con_gai','con_re'].includes(m.vai_tro)) {
     errors.push(`Dòng ${m._line} (${m.id}): vai_tro không hợp lệ "${m.vai_tro}".`);
   }
   if (!['Nam', 'Nu'].includes(m.gioi_tinh)) {
@@ -84,7 +84,10 @@ const wifeOrderSet = new Set();
 
 for (const m of members) {
   const doi = Number(m.doi);
-  if (m.vai_tro === 'vo_dau') {
+  if (m.vai_tro === 'con_re') {
+    const wife = byId.get(m.id_chong);
+    if (wife?.vai_tro !== 'con_gai' || Number(wife.doi) !== doi) errors.push('Sai liên kết con rể '+m.id);
+  } else if (m.vai_tro === 'vo_dau') {
     if (!m.id_chong || !byId.has(m.id_chong)) {
       errors.push(`Dòng ${m._line} (${m.id}): vo_dau thiếu hoặc sai id_chong "${m.id_chong}".`);
     } else {
@@ -108,7 +111,7 @@ for (const m of members) {
       if (dad.vai_tro === 'con_gai') {
         // Ngoại lệ phả đồ: con nối theo mẹ (con nối theo mẹ), ghi chú trong ghi_chu.
         warnings.push(`Nối theo mẹ (con_gai): ${m.ho_ten} (${m.id}) -> mẹ ${dad.ho_ten} (${dad.id}).`);
-      } else if (dad.vai_tro !== 'xuat_dinh') errors.push(`Dòng ${m._line} (${m.id}): id_bo "${m.id_bo}" không phải xuat_dinh.`);
+      } else if (dad.vai_tro !== 'xuat_dinh' && dad.vai_tro !== 'con_re') errors.push(`Dòng ${m._line} (${m.id}): id_bo "${m.id_bo}" không phải xuat_dinh.`);
       if (Number(dad.doi) !== doi - 1) errors.push(`Dòng ${m._line} (${m.id}): Lệch đời con (${doi}) - bố (${dad.doi}).`);
       const k = `${m.id_bo}::${m.thu_tu}`;
       if (childOrderSet.has(k)) errors.push(`Dòng ${m._line} (${m.id}): Trùng thu_tu con (${m.thu_tu}) của bố ${m.id_bo}.`);
@@ -136,14 +139,17 @@ for (const m of members) {
       if (!m.id_bo || mother.id_chong !== m.id_bo) {
         warnings.push(`Mẹ không phải vợ của bố: con ${m.ho_ten} (${m.id}), mẹ ${mother.ho_ten} (${mother.id}), id_bo "${m.id_bo || '(trống)'}".`);
       }
-    } else if (mother.vai_tro === 'con_gai' && m.id_bo === mother.id) {
+    } else if (mother.vai_tro === 'con_gai' && (m.id_bo === mother.id || byId.get(m.id_bo)?.id_chong === mother.id)) {
       if (Number(mother.doi) !== doi - 1) {
         errors.push(`Dòng ${m._line} (${m.id}): Lệch đời con (${doi}) - mẹ ${mother.ho_ten} (${mother.doi}).`);
       }
     } else {
       errors.push(`Dòng ${m._line} (${m.id}): id_me "${m.id_me}" (${mother.ho_ten}) phải là vo_dau hoặc mẹ con_gai nối theo mẹ (id_bo trỏ về mẹ).`);
     }
-    if (m.vai_tro === 'vo_dau') {
+    if (m.vai_tro === 'con_re') {
+    const wife = byId.get(m.id_chong);
+    if (wife?.vai_tro !== 'con_gai' || Number(wife.doi) !== doi) errors.push('Sai liên kết con rể '+m.id);
+  } else if (m.vai_tro === 'vo_dau') {
       warnings.push(`Vợ/con dâu có id_me (thường để trống): ${m.ho_ten} (${m.id}) -> ${m.id_me}.`);
     }
   }

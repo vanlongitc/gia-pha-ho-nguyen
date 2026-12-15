@@ -465,7 +465,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     const baseDoi = focusedRootMember ? focusedRootMember.doi : 1;
     const next = new Set<string>();
     for (const m of members) {
-      if (m.vai_tro === 'xuat_dinh' && m.doi >= baseDoi + 1) {
+      if ((m.vai_tro === 'xuat_dinh' || m.vai_tro === 'con_gai') && m.doi >= baseDoi + 1) {
         next.add(m.id);
       }
     }
@@ -586,7 +586,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           <Link2 className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="truncate">
             Đang chọn nhánh nối cho <strong>{connectingSource.ho_ten}</strong> (
-            {connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng màu Đỏ' : 'chạm vào thẻ Bố màu Đỏ'})
+            {connectingSource.vai_tro === 'con_re' ? 'chạm vào thẻ Vợ màu Xanh' : connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng màu Đỏ' : 'chạm vào thẻ Bố màu Đỏ'})
           </span>
           <button
             type="button"
@@ -643,7 +643,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                     <div className="font-bold text-stone-900">{u.ho_ten}</div>
                     <div className="text-[10px] text-stone-500">
                       Đời {u.doi} •{' '}
-                      {u.vai_tro === 'vo_dau' ? 'Vợ/Dâu chưa rõ chồng' : 'Chưa nối bố/mẹ'}
+                      {u.vai_tro === 'con_re' ? 'Con rể chưa nối vợ' : u.vai_tro === 'vo_dau' ? 'Vợ/Dâu chưa rõ chồng' : 'Chưa nối bố/mẹ'}
                     </div>
                   </div>
                   {editableMode && onStartConnect && (
@@ -832,7 +832,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                 if (
                   editableMode &&
                   connectingSource &&
-                  member.vai_tro === 'xuat_dinh' &&
+                  member.vai_tro === (connectingSource?.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') &&
                   connectingSource.id !== member.id &&
                   onCompleteConnectToTarget
                 ) {
@@ -965,7 +965,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     const canReceiveConnection =
       editableMode &&
       Boolean(connectingSource) &&
-      member.vai_tro === 'xuat_dinh' &&
+      member.vai_tro === (connectingSource?.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') &&
       connectingSource?.id !== member.id;
 
     // Dòng dưới tên = năm sinh – năm mất (chỉ năm, chuẩn anh chốt 11/12: ai có
@@ -1017,7 +1017,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
         }}
         onClick={() => onClickCard(member)}
         onDragOver={(e) => {
-          if (editableMode && member.vai_tro === 'xuat_dinh') {
+          if (editableMode && member.vai_tro === (connectingSource?.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh')) {
             e.preventDefault();
             onDragHoverTarget(member.id);
           }
@@ -1026,7 +1026,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
           if (isDragHoverTarget) onDragHoverTarget(null);
         }}
         onDrop={(e) => {
-          if (editableMode && member.vai_tro === 'xuat_dinh') {
+          if (editableMode && member.vai_tro === (connectingSource?.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh')) {
             e.preventDefault();
             onDragHoverTarget(null);
             onCompleteConnectToTarget?.(member);
@@ -1255,7 +1255,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                     }}
                     title={wife.ho_ten}
                   >
-                    {wife.ho_ten}
+                    {wife.vai_tro === 'con_re' ? 'Rể · ' : ''}{wife.ho_ten}
                   </div>
                   {/* Tên vợ được ưu tiên hiện đủ: không còn nhãn "Vợ N" (anh dặn
                       11/12 13:45: bỏ Vợ 1/2/3). Badge giỗ vẫn ở dòng tên khi có

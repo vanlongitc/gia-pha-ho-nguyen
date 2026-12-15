@@ -161,13 +161,14 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   // con nối theo mẹ, ví dụ dữ liệu mẫu).
   const unlinkedMembers = useMemo(() => {
     return members.filter((m) => {
+      if (m.vai_tro === 'con_re') return byId.get(m.id_chong)?.vai_tro !== 'con_gai';
       if (m.vai_tro === 'vo_dau') {
         const h = m.id_chong ? byId.get(m.id_chong) : undefined;
         return !h || h.vai_tro !== 'xuat_dinh';
       }
       if (m.doi > 1) {
         const f = m.id_bo ? byId.get(m.id_bo) : undefined;
-        return !f || (f.vai_tro !== 'xuat_dinh' && f.vai_tro !== 'con_gai');
+        return !f || (f.vai_tro !== 'xuat_dinh' && f.vai_tro !== 'con_gai' && f.vai_tro !== 'con_re');
       }
       return false;
     });
@@ -373,22 +374,22 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     if (!guardChangeContext()) return;
     const updated: Member = {
       ...member,
-      id_bo: member.vai_tro === 'vo_dau' ? member.id_bo : '',
-      id_chong: member.vai_tro === 'vo_dau' ? '' : member.id_chong,
+      id_bo: member.vai_tro === 'vo_dau' || member.vai_tro === 'con_re' ? member.id_bo : '',
+      id_chong: member.vai_tro === 'vo_dau' || member.vai_tro === 'con_re' ? '' : member.id_chong,
       // Ngắt khỏi bố thì gỡ luôn gán mẹ để tránh mẹ của nhà cũ còn dính lại.
-      id_me: member.vai_tro === 'vo_dau' ? member.id_me : '',
+      id_me: member.vai_tro === 'vo_dau' || member.vai_tro === 'con_re' ? member.id_me : '',
     };
     await requestCompare([updated], `✂️ Ngắt nhánh ${member.ho_ten}`);
   };
 
   // Connect source card (`🔗`) to a target RED `xuat_dinh` card
   const handleConnectToTarget = async (source: Member, targetRed: Member) => {
-    if (targetRed.vai_tro !== 'xuat_dinh' || source.id === targetRed.id) return;
+    if (targetRed.vai_tro !== (source.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') || source.id === targetRed.id) return;
     if (!guardChangeContext()) return;
 
-    if (source.vai_tro === 'vo_dau') {
+    if (source.vai_tro === 'vo_dau' || source.vai_tro === 'con_re') {
       const existingWives = members.filter(
-        (m) => m.vai_tro === 'vo_dau' && m.id_chong === targetRed.id && m.id !== source.id
+        (m) => m.vai_tro === source.vai_tro && m.id_chong === targetRed.id && m.id !== source.id
       );
       const nextOrder =
         existingWives.length > 0 ? Math.max(...existingWives.map((w) => w.thu_tu)) + 1 : 1;
@@ -483,7 +484,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   const handleQuickFixDoi = async (member: Member) => {
     if (!guardChangeContext()) return;
     const updates: Member[] = [];
-    if (member.vai_tro === 'vo_dau' && member.id_chong) {
+    if ((member.vai_tro === 'vo_dau' || member.vai_tro === 'con_re') && member.id_chong) {
       const husband = byId.get(member.id_chong);
       if (husband) {
         updates.push({ ...member, doi: husband.doi });
@@ -494,9 +495,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         const newDoi = father.doi + 1;
         updates.push({ ...member, doi: newDoi });
         // Also align wives of this member if he is xuat_dinh
-        if (member.vai_tro === 'xuat_dinh') {
+        if (member.vai_tro === 'xuat_dinh' || member.vai_tro === 'con_gai') {
           for (const w of members) {
-            if (w.vai_tro === 'vo_dau' && w.id_chong === member.id && w.doi !== newDoi) {
+            if ((w.vai_tro === 'vo_dau' || w.vai_tro === 'con_re') && w.id_chong === member.id && w.doi !== newDoi) {
               updates.push({ ...w, doi: newDoi });
             }
           }
@@ -526,7 +527,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         }
       }
       for (const m of working.values()) {
-        if (m.vai_tro === 'vo_dau' && m.id_chong) {
+        if ((m.vai_tro === 'vo_dau' || m.vai_tro === 'con_re') && m.id_chong) {
           const h = working.get(m.id_chong);
           if (h && m.doi !== h.doi) {
             m.doi = h.doi;
@@ -556,10 +557,20 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         : col === 'chua_xac_minh'
           ? rawValue === true || rawValue === '1'
           : rawValue;
+    const ref = byId.get(String(rawValue));
+    const derived: Partial<Member> = {};
+    if (col === 'vai_tro') derived.gioi_tinh = rawValue === 'con_re' || rawValue === 'xuat_dinh' ? 'Nam' : 'Nu';
+    if (col === 'id_chong' && ref) derived.doi = ref.doi;
+    if (col === 'id_bo' && ref) {
+      derived.doi = ref.doi + 1;
+      if (ref.vai_tro === 'con_re') derived.id_me = ref.id_chong;
+      if (ref.vai_tro === 'con_gai') derived.id_me = ref.id;
+    }
     setDirtyEdits((prev) => ({
       ...prev,
       [memberId]: {
         ...(prev[memberId] ?? {}),
+        ...derived,
         [col]: parsedValue,
       },
     }));
@@ -672,14 +683,14 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              const newId = generateNextMemberId(7, 'xuat_dinh');
+              const newId = generateNextMemberId(Math.max(0,...members.map(m => m.doi))+1, 'xuat_dinh');
               onOpenDirectEditModal(
                 {
                   id: newId,
                   ho_ten: '',
                   vai_tro: 'xuat_dinh',
                   gioi_tinh: 'Nam',
-                  doi: 7,
+                  doi: Math.max(0,...members.map(m => m.doi))+1,
                   id_bo: '',
                   id_chong: '',
                   thu_tu: 1,
@@ -866,7 +877,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           <div className="font-bold text-stone-900">{u.ho_ten}</div>
                           <div className="text-[10px] text-stone-600">
                             Đời {u.doi} •{' '}
-                            {u.vai_tro === 'vo_dau'
+                            {u.vai_tro === 'con_re' ? 'Con rể (cần nối vợ)' : u.vai_tro === 'vo_dau'
                               ? 'Vợ/Dâu (cần nối Chồng)'
                               : u.vai_tro === 'con_gai'
                               ? 'Con gái (cần nối Bố)'
@@ -920,9 +931,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-stone-300 rounded-lg bg-white"
                         >
                           <option value="">
-                            -- Chọn {u.vai_tro === 'vo_dau' ? 'Chồng' : 'Bố'} Suất đinh --
+                            -- Chọn {u.vai_tro === 'con_re' ? 'Vợ' : u.vai_tro === 'vo_dau' ? 'Chồng' : 'Bố'} --
                           </option>
-                          {xuatDinhFathers
+                          {(u.vai_tro === 'con_re' ? members.filter(m => m.vai_tro === 'con_gai') : xuatDinhFathers)
                             .filter((f) => f.id !== u.id)
                             .map((f) => (
                               <option key={f.id} value={f.id}>
@@ -1004,7 +1015,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 className="px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
               >
                 <option value="all">Tất cả 9 Đời</option>
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                {Array.from(new Set(members.map(m => m.doi))).sort((a,b)=>a-b).map((d) => (
                   <option key={d} value={d}>
                     Đời {d}
                   </option>
@@ -1112,9 +1123,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
                                 className="w-32 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
                               >
-                                <option value="xuat_dinh">xuat_dinh (Đỏ)</option>
-                                <option value="vo_dau">vo_dau (Đen)</option>
-                                <option value="con_gai">con_gai (Xanh)</option>
+                                <option value="xuat_dinh">Suất đinh</option>
+                                <option value="vo_dau">Vợ / Con dâu</option>
+                                <option value="con_gai">Con gái</option>
+                      <option value="con_re">Chồng / Con rể</option>
                               </select>
                             </td>
                           );
@@ -1162,7 +1174,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                         }
 
                         if (col === 'id_bo' || col === 'id_chong') {
-                          const candidates = members.filter((m) => col === 'id_chong' ? m.vai_tro === 'xuat_dinh' : m.vai_tro !== 'vo_dau');
+                          const candidates = members.filter((m) => col === 'id_chong' ? m.vai_tro === (merged.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') : m.vai_tro !== 'vo_dau');
                           const current = val && !candidates.some((c) => c.id === val) ? byId.get(String(val)) : undefined;
                           return (
                             <td key={col} className="p-0.5 border-r border-stone-200">
@@ -1178,7 +1190,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                         if (col === 'id_me') {
                           const rowFather = merged.id_bo ? byId.get(merged.id_bo) : undefined;
                           const candidates =
-                            rowFather?.vai_tro === 'con_gai'
+                            rowFather?.vai_tro === 'con_re' ? members.filter(m => m.id === rowFather.id_chong) : rowFather?.vai_tro === 'con_gai'
                               ? [rowFather]
                               : rowFather
                                 ? members
@@ -1193,7 +1205,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                             <td key={col} className="p-0.5 border-r border-stone-200">
                               <select
                                 value={String(val ?? '')}
-                                disabled={merged.vai_tro === 'vo_dau'}
+                                disabled={merged.vai_tro === 'vo_dau' || merged.vai_tro === 'con_re'}
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
                                 className="w-44 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
                                 title="Mẹ — chọn trong các vợ của bố"

@@ -1,11 +1,9 @@
 // Test lệnh 021 lần 3: RPC set_child_mother (Thành viên gán mẹ cho con)
-// trên Postgres cục bộ bằng PGlite, chạy toàn bộ supabase/schema.sql
+// PostgreSQL cục bộ bằng PGlite, chỉ phần thành viên + migration riêng
 // (2 lần, kiểm chạy lại không lỗi). KHÔNG đụng Supabase thật.
 // Chạy: npm i -D @electric-sql/pglite && node scripts/test-gan-me-thanh-vien.mjs
 // (hoặc đặt PGLITE_MODULE trỏ tới module PGlite đã cài).
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { extended, memberFixture } from './test-schema-parts.mjs';
 
 let PGlite;
 try {
@@ -16,7 +14,6 @@ try {
     'hoặc đặt PGLITE_MODULE trỏ tới module PGlite đã cài.');
   ({ PGlite } = await import(process.env.PGLITE_MODULE));
 }
-const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
 await db.exec(`
 create role anon; create role authenticated; create schema auth;
@@ -32,9 +29,9 @@ grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 grant usage on schema storage to anon, authenticated;`);
-const schema = readFileSync(join(here, '../supabase/schema.sql'), 'utf8');
-await db.exec(schema);
-await db.exec(schema); // chạy lại lần 2: phải không lỗi
+await db.exec(memberFixture);
+await db.exec(extended);
+await db.exec(extended);
 await db.exec(`
 insert into public.members(id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong) values
  ('B','BỐ','xuat_dinh','Nam',5,'',''),
@@ -92,5 +89,28 @@ x=await as(mem, `update public.members set id_me='V2' where id='C1' returning id
 ok(x.e || x.r.rows.length===0,'thanh vien van khong ghi thang bang members');
 x=await as(mem, `select * from public.save_members('[{"id":"C1","ho_ten":"CON 1","doi":6,"id_me":"V2","expected_version":5}]'::jsonb)`);
 ok(x.e && /Chi Admin/.test(x.e),'save_members van chi Admin');
+const family = [
+  {id:'G',ho_ten:'G',doi:6,vai_tro:'con_gai',gioi_tinh:'Nu',id_bo:'B'},
+  {id:'H',ho_ten:'H',doi:6,vai_tro:'con_re',gioi_tinh:'Nam',id_chong:'G'},
+  {id:'K',ho_ten:'K',doi:7,vai_tro:'xuat_dinh',id_bo:'H',id_me:'G'},
+];
+const save = rows => `select public.save_members('${JSON.stringify(rows)}'::jsonb) as result`;
+ok((await as(null,'select id from public.members')).e?.includes('permission denied'),'Anonymous không đọc được thành viên');
+ok((await as(null,save(family))).e?.includes('permission denied'),'Anonymous không ghi được');
+ok((await as(mem,save(family))).e?.includes('Chi Admin'),'Member không thêm được');
+const saved = await as(adm,save(family));
+ok(saved.r?.rows[0].result.every(r => r.ok),'Admin thêm nhánh ngoại '+(saved.e ?? ''));
+ok((await as(mem,"select id from public.members where id in ('G','H','K')")).r?.rows.length===3,'Member đọc được nhánh');
+ok((await row('K'))?.id_me==='G','Giữ ID mẹ');
+const invalid = await as(adm,save([{...family[1],id:'H2',id_chong:'B'}]));
+ok(invalid.r?.rows[0].result[0].rule==='R2','Không nối con rể với suất đinh');
+const badChild = await as(adm,save([{...family[2],id:'K2',id_me:''}]));
+ok(badChild.e && !(await row('K2')),'Không ghi con thiếu mẹ khi cha là con rể');
+const changed = {...family[1], ho_ten:'H2', expected_version:1};
+ok((await as(adm,save([changed]))).r?.rows[0].result[0].new_version === 2,'Admin sửa hồ sơ con rể');
+ok((await as(adm,save([changed]))).r?.rows[0].result[0].reason === 'version_conflict','Không ghi đè phiên bản cũ');
+const remove = "delete from public.members where id='K' returning id";
+ok((await as(mem,remove)).r?.rows.length === 0,'Member không được xóa');
+ok((await as(adm,remove)).r?.rows.length === 1 && !(await row('K')),'Admin xóa lá giả lập');
 console.log(`\n${pass} dat, ${fail} truot`);
 process.exit(fail?1:0);

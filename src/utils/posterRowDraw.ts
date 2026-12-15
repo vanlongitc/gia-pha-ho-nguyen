@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 // Vẽ "Xuất bản in gia phả" hàng ngang (lệnh CL 012) theo posterRowLayout,
 // đơn vị mm. Dùng chung trình duyệt + script xuất PNG Node để giống hệt.
 // Cách vẽ ô/nhãn/chân trang như bản theo cành 011 (posterDraw), chỉ khác
@@ -103,7 +104,7 @@ export function drawRowPoster(
           line.kind === 'placeholder' ? '#e60000'
           : line.kind === 'wife' ? '#1c1917'
           : person?.vai_tro === 'con_gai' ? '#0000cc'
-          : line.kind === 'life' && person?.vai_tro === 'vo_dau' ? '#1c1917'
+          : line.kind === 'life' && person && inLaw(person) ? '#1c1917'
           : '#e60000';
         mmFont(fontSpec.weight, line.fontMm);
         ctx.fillStyle = color;

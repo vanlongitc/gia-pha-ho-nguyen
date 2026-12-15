@@ -1,3 +1,4 @@
+import { relativeDraft } from '../utils/relations';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Lock, Send, X } from 'lucide-react';
 import { PasswordInput } from './PasswordInput';
@@ -16,7 +17,7 @@ import {
 interface ProposalModalProps {
   open: boolean;
   targetMember: Member | null;
-  initialMode?: 'edit' | 'add_child' | 'add_spouse';
+  initialMode?: 'edit' | 'add_child' | 'add_spouse' | 'daughter' | 'sibling';
   allMembers: Member[];
   pendingRequests: PendingRequest[];
   role: UserRole;
@@ -80,7 +81,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
 
-  const [mode, setMode] = useState<'edit' | 'add_child' | 'add_spouse'>(initialMode);
+  const [mode, setMode] = useState<'edit' | 'add_child' | 'add_spouse' | 'daughter' | 'sibling'>(initialMode);
   const [reqType, setReqType] = useState<RequestType>('CAP_NHAT_MOI');
   const [senderName, setSenderName] = useState(() => {
     try {
@@ -96,83 +97,12 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
 
   useEffect(() => {
     if (!open || !targetMember) return;
-    setMode(editOnly ? 'edit' : initialMode);
+
     setErrorMsg('');
     setNote(initialNote?.trim() ?? '');
     if (initialSenderName?.trim()) setSenderName(initialSenderName.trim());
 
-    if (initialMode === 'add_child') {
-      setReqType('THEM_NGUOI');
-      const existingKids = allMembers.filter(
-        (m) => m.vai_tro !== 'vo_dau' && m.id_bo === targetMember.id
-      );
-      const nextOrder =
-        existingKids.length > 0 ? Math.max(...existingKids.map((k) => k.thu_tu)) + 1 : 1;
-      const newDoi = targetMember.doi + 1;
-      setDraft({
-        id: generateNextMemberId(newDoi, 'xuat_dinh'),
-        ho_ten: '',
-        vai_tro: 'xuat_dinh',
-        gioi_tinh: 'Nam',
-        doi: newDoi,
-        id_bo: targetMember.id,
-        id_chong: '',
-        thu_tu: nextOrder,
-        trang_thai: 'con_song',
-        nam_sinh: '',
-        ngay_mat: '',
-        ngay_gio_am: '',
-        thong_tin_chong: '',
-        nghe_nghiep: '',
-        noi_cong_tac: '',
-        hoc_vi: '',
-        hoc_ham: '',
-        giai_thuong: '',
-        so_dien_thoai: '',
-        dia_chi: '',
-        ghi_chu: '',
-        id_me: '',
-      });
-    } else if (initialMode === 'add_spouse') {
-      setReqType('THEM_NGUOI');
-      const existingWives = allMembers.filter(
-        (m) => m.vai_tro === 'vo_dau' && m.id_chong === targetMember.id
-      );
-      const nextWifeOrder =
-        existingWives.length > 0 ? Math.max(...existingWives.map((w) => w.thu_tu)) + 1 : 1;
-      setDraft({
-        id: generateNextMemberId(targetMember.doi, 'vo_dau', targetMember.id),
-        ho_ten: '',
-        vai_tro: 'vo_dau',
-        gioi_tinh: 'Nu',
-        doi: targetMember.doi,
-        id_bo: '',
-        id_chong: targetMember.id,
-        thu_tu: nextWifeOrder,
-        trang_thai: 'con_song',
-        nam_sinh: '',
-        ngay_mat: '',
-        ngay_gio_am: '',
-        thong_tin_chong: '',
-        nghe_nghiep: '',
-        noi_cong_tac: '',
-        hoc_vi: '',
-        hoc_ham: '',
-        giai_thuong: '',
-        so_dien_thoai: '',
-        dia_chi: '',
-        ghi_chu: `Vợ của ${targetMember.ho_ten}`,
-      });
-    } else {
-      setReqType('CAP_NHAT_MOI');
-      const init: Record<string, string | number> = {};
-      for (const col of CSV_COLUMNS) {
-        // "Chưa xác minh" + mẹ (id_me) là Admin-only, không đưa vào đề xuất Thành viên.
-        if (col === 'chua_xac_minh' || col === 'id_me') continue;
-        init[col] = targetMember[col];
-      }
-      setDraft(init);
-    }
+    switchMode(editOnly ? 'edit' : initialMode);
   }, [open, targetMember, initialMode, allMembers, generateNextMemberId]);
 
   const existingPendingForTarget = useMemo(() => {
@@ -194,7 +124,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     if (mode === 'add_child' || mode === 'add_spouse') {
       changes._action = { old: '', new: 'CREATE_MEMBER' };
       for (const col of CSV_COLUMNS) {
-        if (col === 'chua_xac_minh' || col === 'id_me') continue;
+        if (col === 'chua_xac_minh') continue;
         const val = draft[col];
         if (val !== undefined && String(val).trim() !== '') {
           changes[col] = {
@@ -229,71 +159,12 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     }
   };
 
-  const switchMode = (nextMode: 'edit' | 'add_child' | 'add_spouse') => {
-    setMode(nextMode);
+  const switchMode = (nextMode: 'edit' | 'add_child' | 'add_spouse' | 'daughter' | 'sibling') => {
+    setMode(nextMode === 'daughter' || nextMode === 'sibling' ? 'add_child' : nextMode);
     setErrorMsg('');
-    if (nextMode === 'add_child') {
+    if (nextMode !== 'edit') {
       setReqType('THEM_NGUOI');
-      const existingKids = allMembers.filter(
-        (m) => m.vai_tro !== 'vo_dau' && m.id_bo === targetMember.id
-      );
-      const nextOrder =
-        existingKids.length > 0 ? Math.max(...existingKids.map((k) => k.thu_tu)) + 1 : 1;
-      const newDoi = targetMember.doi + 1;
-      setDraft({
-        id: generateNextMemberId(newDoi, 'xuat_dinh'),
-        ho_ten: '',
-        vai_tro: 'xuat_dinh',
-        gioi_tinh: 'Nam',
-        doi: newDoi,
-        id_bo: targetMember.id,
-        id_chong: '',
-        thu_tu: nextOrder,
-        trang_thai: 'con_song',
-        nam_sinh: '',
-        ngay_mat: '',
-        ngay_gio_am: '',
-        thong_tin_chong: '',
-        nghe_nghiep: '',
-        noi_cong_tac: '',
-        hoc_vi: '',
-        hoc_ham: '',
-        giai_thuong: '',
-        so_dien_thoai: '',
-        dia_chi: '',
-        ghi_chu: '',
-        id_me: '',
-      });
-    } else if (nextMode === 'add_spouse') {
-      setReqType('THEM_NGUOI');
-      const existingWives = allMembers.filter(
-        (m) => m.vai_tro === 'vo_dau' && m.id_chong === targetMember.id
-      );
-      const nextWifeOrder =
-        existingWives.length > 0 ? Math.max(...existingWives.map((w) => w.thu_tu)) + 1 : 1;
-      setDraft({
-        id: generateNextMemberId(targetMember.doi, 'vo_dau', targetMember.id),
-        ho_ten: '',
-        vai_tro: 'vo_dau',
-        gioi_tinh: 'Nu',
-        doi: targetMember.doi,
-        id_bo: '',
-        id_chong: targetMember.id,
-        thu_tu: nextWifeOrder,
-        trang_thai: 'con_song',
-        nam_sinh: '',
-        ngay_mat: '',
-        ngay_gio_am: '',
-        thong_tin_chong: '',
-        nghe_nghiep: '',
-        noi_cong_tac: '',
-        hoc_vi: '',
-        hoc_ham: '',
-        giai_thuong: '',
-        so_dien_thoai: '',
-        dia_chi: '',
-        ghi_chu: `Vợ của ${targetMember.ho_ten}`,
-      });
+      setDraft(relativeDraft(targetMember, nextMode, allMembers, generateNextMemberId));
     } else {
       setReqType('CAP_NHAT_MOI');
       const init: Record<string, string | number> = {};
@@ -440,7 +311,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
             )}
 
             {/* Mode Tabs (Edit current vs Add child vs Add spouse) */}
-            {!editOnly && targetMember.vai_tro === 'xuat_dinh' && (
+            {!editOnly && (targetMember.vai_tro === 'xuat_dinh' || targetMember.vai_tro === 'con_gai') && (
               <div className="flex flex-wrap gap-1.5 p-1 bg-stone-200/70 rounded-xl">
                 <button
                   type="button"
@@ -455,14 +326,14 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => switchMode('add_child')}
+                  onClick={() => switchMode(initialMode === 'sibling' ? 'sibling' : 'add_child')}
                   className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold transition cursor-pointer ${
                     mode === 'add_child'
                       ? 'bg-white text-red-900 shadow-2xs'
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
-                  👶 Thêm Con mới (Đời {targetMember.doi + 1})
+                  {initialMode === 'sibling' && mode === 'add_child' ? 'Anh chị em' : 'Thêm con'} (Đời {mode === 'add_child' ? draft.doi : targetMember.doi + 1})
                 </button>
                 <button
                   type="button"
@@ -473,7 +344,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
-                  💍 Thêm Vợ / Con dâu
+                  💍 {targetMember.vai_tro === 'con_gai' ? 'Thêm chồng' : 'Thêm vợ'}
                 </button>
               </div>
             )}
@@ -584,7 +455,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                 <div className="grid grid-cols-2 gap-2.5 bg-stone-100 p-2.5 rounded-lg border border-stone-300">
                   <div>
                     <label className="block font-semibold text-stone-700 mb-1">
-                      Thứ tự Vợ (1, 2, 3...)
+                      Thứ tự vợ/chồng (1, 2, 3...)
                     </label>
                     <input
                       type="number"

@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 import { Member } from '../types/genealogy';
 import { layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
@@ -86,7 +87,7 @@ function roleColors(vaiTro: Member['vai_tro']) {
       bgTop: '#f0f9ff',
     };
   }
-  if (vaiTro === 'vo_dau') {
+  if (vaiTro === 'vo_dau' || vaiTro === 'con_re') {
     return {
       border: '#292524',
       topBar: '#292524',
@@ -126,12 +127,13 @@ export function filterMembersForScope(members: Member[], scope: PrintScope): Mem
   // Theo chi: tổ nhánh + toàn bộ con cháu của tổ (đi theo bố/mẹ) + vợ của họ.
   const rootId = scope.branchRootId;
   if (!rootId) return members;
+  const index = new Map(members.map(m => [m.id,m]));
   const kidsByFather = new Map<string, Member[]>();
   for (const m of members) {
     if (!m.id_bo) continue;
-    const list = kidsByFather.get(m.id_bo) ?? [];
+    const list = kidsByFather.get(branchParent(m,index)) ?? [];
     list.push(m);
-    kidsByFather.set(m.id_bo, list);
+    kidsByFather.set(branchParent(m,index), list);
   }
   const keep = new Set<string>([rootId]);
   const walk = (id: string) => {
@@ -144,7 +146,7 @@ export function filterMembersForScope(members: Member[], scope: PrintScope): Mem
   };
   walk(rootId);
   return members.filter(
-    (m) => keep.has(m.id) || (m.vai_tro === 'vo_dau' && m.id_chong && keep.has(m.id_chong)),
+    (m) => keep.has(m.id) || (inLaw(m) && m.id_chong && keep.has(m.id_chong)),
   );
 }
 
@@ -607,7 +609,7 @@ function drawFamilyCard(
   ctx.textAlign = 'left';
   // Ngày giỗ không hiện trên thanh tiêu đề — chuẩn hóa pill "Giỗ X" bên phải
   // dòng tên như dòng vợ (anh dặn 11/12).
-  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'vo_dau' ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}`;
+  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'con_re' ? 'Chồng/Rể' : inLaw(m) ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}`;
   const headerAvail = hw - 16 * k;
   ctx.fillText(truncateTo(ctx, headerText, headerAvail), hx + 8 * k, hy + hh / 2);
   ctx.textAlign = 'left';
@@ -703,8 +705,8 @@ function drawFamilyCard(
     ctx.fillStyle = COLORS.wifeName;
     ctx.textBaseline = 'top';
     // Tên vợ 1 dòng, chữ tự thu nhỏ (TÊN KHÔNG XUỐNG DÒNG).
-    fitNameFont(ctx, normalizeHoTen(wife.ho_ten), wifeNameMaxW, 11, k);
-    ctx.fillText(normalizeHoTen(wife.ho_ten), x + padX + wifeAvatarSpace, wifeNameTop + 1 * k);
+    fitNameFont(ctx, normalizeHoTen((wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten), wifeNameMaxW, 11, k);
+    ctx.fillText(normalizeHoTen((wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten), x + padX + wifeAvatarSpace, wifeNameTop + 1 * k);
     if (wGio) {
       drawGioPill(ctx, wGio, x + w - padX - wGioW, wifeNameTop, k, false);
     }

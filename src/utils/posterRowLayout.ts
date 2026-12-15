@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 // Lệnh CL 012 — "Xuất bản in gia phả" hàng ngang treo nhà thờ họ, khổ
 // 120×240 (mm). Hàm thuần: mỗi đời một hàng, thứ tự duyệt cây theo thu_tu,
 // vị trí nhóm con gần dưới cha nhất (PAVA có ràng buộc), line mỗi nhà một
@@ -159,6 +160,7 @@ function pava(groups: Group[], zoneX: number, zoneW: number, houseGap: number = 
 }
 
 function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
+  const index = new Map(members.map(m => [m.id,m]));
   const zone = treeZone();
   const { main, wivesOf, childrenOf, roots } = buildPosterTree(members);
   const stdW = stdBoxWidth5(members, o);
@@ -200,7 +202,7 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
     doi: persons[0].doi,
     w: Math.max(...persons.map((m) => personW.get(m.id)!)),
     h: persons.reduce((s, m) => s + personH.get(m.id)!, 0) + (persons.length - 1) * 2,
-    parentId: persons[0].id_bo && main.some((x) => x.id === persons[0].id_bo) ? persons[0].id_bo : null,
+    parentId: branchParent(persons[0],index) && main.some((x) => x.id === branchParent(persons[0],index)) ? branchParent(persons[0],index) : null,
     x: 0,
   });
 
@@ -217,9 +219,9 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
     const row = orderByDoi.get(doi)!;
     const rawGroups: Member[][] = [];
     for (const m of row) {
-      const pid = m.id_bo && main.some((x) => x.id === m.id_bo) ? m.id_bo : null;
+      const pid = branchParent(m,index) && main.some((x) => x.id === branchParent(m,index)) ? branchParent(m,index) : null;
       const last = rawGroups[rawGroups.length - 1];
-      if (last && pid && (last[0].id_bo || null) === pid) last.push(m);
+      if (last && pid && (branchParent(last[0],index) || null) === pid) last.push(m);
       else rawGroups.push([m]);
     }
     let unitGroups = rawGroups.map((g) => g.map((m) => makeUnit([m])));
@@ -864,7 +866,7 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
   let longestWord = { word: '', mm: 0 };
   for (const m of members) {
     if (m.doi < 5) continue;
-    const f = m.vai_tro === 'vo_dau' && !isStandaloneDau(m) ? minSubEm : minMainEm;
+    const f = inLaw(m) && !isStandaloneDau(m) ? minSubEm : minMainEm;
     for (const w of m.ho_ten.toUpperCase().split(/\s+/)) {
       const mm = textWidthMm(w, f, o);
       if (mm > longestWord.mm) longestWord = { word: w, mm };

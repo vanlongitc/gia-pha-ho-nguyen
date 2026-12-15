@@ -28,7 +28,7 @@ import {
   saveEditorName,
   changeContextColumns,
 } from '../utils/changeLog';
-import { reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
+import { syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
 import { motherConfirmRows } from '../utils/motherProposal';
 import type { SelectedWritePlan } from '../utils/diffCompare';
 import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
@@ -216,7 +216,7 @@ function normalizeMemberRow(row: any): Member {
   return {
     id: String(row.id ?? '').trim(),
     ho_ten: String(row.ho_ten ?? '').trim(),
-    vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
+    vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai', 'con_re'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
     gioi_tinh: row.gioi_tinh === 'Nu' ? 'Nu' : 'Nam',
     doi: Math.max(1, Number(row.doi) || 1),
     id_bo: String(row.id_bo ?? '').trim(),
@@ -271,9 +271,7 @@ export function useGenealogyStore() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            // Auto-sort siblings by age on load too, so a browser that saved
-            // the old order (before the back-end formula) corrects itself.
-            return reassignThuTuByAge(parsed.map(normalizeMemberRow));
+            return parsed.map(normalizeMemberRow);
           }
         }
       } catch {
@@ -793,6 +791,9 @@ export function useGenealogyStore() {
         throw rpcError;
       }
 
+      if (rows.some(m => m.vai_tro === 'con_re' || membersRef.current.some(f => f.id === m.id_bo && f.vai_tro === 'con_re'))) {
+        throw new Error('Thiếu hàm lưu V1.1. Không ghi trực tiếp quan hệ nhánh ngoại.');
+      }
       // 3) Chưa có RPC: upsert như cũ (đã kiểm tra version ở bước 1),
       //    version ghi = version đã đọc + 1 (người mới = 1).
       const bumped = rows.map((m) => ({
@@ -1332,10 +1333,6 @@ export function useGenealogyStore() {
             if (!existingIds.has(m.id)) nextAll.push(m);
           }
         }
-        // Back-end formula: every write re-sorts siblings by age (oldest
-        // first), so editing a birth year / adding a child / approving a
-        // proposal can never leave the children's order wrong.
-        nextAll = reassignThuTuByAge(nextAll);
         return nextAll;
       });
 
@@ -1356,11 +1353,9 @@ export function useGenealogyStore() {
             // Lỗi khác (không có quyền, mất mạng...): bỏ phần cập nhật lạc
             // quan, đưa các hàng vừa đổi về như trước rồi đọc lại máy chủ.
             setMembers((prev) =>
-              reassignThuTuByAge(
-                prev
+              prev
                   .filter((m) => beforeById.has(m.id) || !updatedMap.has(m.id))
                   .map((m) => beforeById.get(m.id) ?? m),
-              ),
             );
             await fetchFreshMembers().catch(() => undefined);
           }
@@ -1614,7 +1609,11 @@ export function useGenealogyStore() {
       pushUndo(`Duyệt đề xuất $`, members);
 
       const existing = members.find((m) => m.id === req.target_id);
-      const isCreateNew = req.changes._action?.new === 'CREATE_MEMBER' || !existing;
+      const isCreateNew = req.changes._action?.new === 'CREATE_MEMBER';
+      if (isCreateNew && (existing || (req.changes.id && req.changes.id.new !== req.target_id))) {
+        throw new Error('Mã hồ sơ mới không hợp lệ hoặc đã được sử dụng. Hãy tạo lại đề xuất.');
+      }
+      if (!isCreateNew && !existing) throw new Error('Hồ sơ cần sửa không còn tồn tại.');
 
       let updatedMember: Member;
       if (isCreateNew && !existing) {
@@ -1653,7 +1652,7 @@ export function useGenealogyStore() {
       } else if (existing) {
         const merged: any = { ...existing };
         for (const [field, delta] of Object.entries(req.changes)) {
-          if (field === '_action') continue;
+          if (field === '_action' || field === 'id') continue;
           if (!CSV_COLUMNS.includes(field as CsvColumnKey)) continue;
 
           const currentVal = String((existing as any)[field] ?? '');
@@ -1933,9 +1932,12 @@ export function useGenealogyStore() {
     ) => {
       const target = members.find((m) => m.id === memberId);
       if (!target) return;
+      if (members.some(m => [m.id_bo, m.id_me, m.id_chong].includes(memberId))) {
+        throw new Error('Không thể xóa hồ sơ đang được liên kết với con hoặc vợ/chồng.');
+      }
       pushUndo(`Xóa thẻ ${target.ho_ten}`, members);
 
-      const next = reassignThuTuByAge(members.filter((m) => m.id !== memberId));
+      const next = members.filter((m) => m.id !== memberId);
       setMembers(next);
 
       if (isSupabaseConfigured && supabase) {
@@ -2259,7 +2261,7 @@ export function useGenealogyStore() {
         for (const row of writtenById.values()) {
           if (!prev.some((m) => m.id === row.id)) next.push(row);
         }
-        return reassignThuTuByAge(next);
+        return next;
       });
       if (params.consumeUndo) {
         setUndoStack((prev) => prev.slice(1));
@@ -2272,7 +2274,7 @@ export function useGenealogyStore() {
         for (const row of writtenById.values()) {
           if (!members.some((m) => m.id === row.id)) next.push(row);
         }
-        persistLocal(reassignThuTuByAge(next));
+        persistLocal(next);
       }
       showToast(`Đã lưu: ${label}`, 'success');
     },
@@ -2292,6 +2294,9 @@ export function useGenealogyStore() {
   const generateNextMemberId = useCallback(
     (doi: number, vaiTro: Member['vai_tro'], husbandId?: string) => {
       const existingIds = new Set(members.map((m) => m.id));
+      for (const request of requestsRef.current) {
+        if (request.status === 'PENDING') existingIds.add(request.target_id);
+      }
       if (vaiTro === 'vo_dau' && husbandId) {
         let idx = 1;
         while (existingIds.has(`${husbandId}_V${idx}`)) idx++;

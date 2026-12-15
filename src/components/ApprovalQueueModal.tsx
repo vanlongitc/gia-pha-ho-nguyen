@@ -1,3 +1,4 @@
+import { VAI_TRO_LABELS } from '../types/genealogy';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -357,6 +358,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                             const label =
                               FIELD_LABELS[field as CsvColumnKey] || field;
                             const displayVal = (v: string) =>
+                              field === 'vai_tro' && Object.hasOwn(VAI_TRO_LABELS,v) ? VAI_TRO_LABELS[v as keyof typeof VAI_TRO_LABELS] :
                               ['id_me', 'id_bo', 'id_chong'].includes(field) && v
                                 ? `${byId.get(v)?.ho_ten ?? 'Người thân'}`
                                 : v;

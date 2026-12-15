@@ -26,7 +26,7 @@ export const CSV_COLUMNS = [
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
 
-export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai';
+export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai' | 'con_re';
 
 /** Mục 4 (12/12/2026): trạng thái xác nhận cả họ của một người. */
 export type XacNhanStatus = 'chua' | 'cho_duyet' | 'da_xac_nhan' | 'tranh_chap';
@@ -197,7 +197,7 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   gioi_tinh: 'Giới tính',
   doi: 'Đời thứ',
   id_bo: 'Bố',
-  id_chong: 'Chồng',
+  id_chong: 'Vợ / Chồng',
   thu_tu: 'Thứ tự',
   trang_thai: 'Trạng thái',
   nam_sinh: 'Năm / Ngày sinh',
@@ -220,6 +220,7 @@ export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   xuat_dinh: 'Suất đinh',
   vo_dau: 'Vợ / Con dâu',
   con_gai: 'Con gái',
+  con_re: 'Chồng / Con rể',
 };
 
 export const TRANG_THAI_LABELS: Record<TrangThai, string> = {

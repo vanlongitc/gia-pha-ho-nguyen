@@ -44,7 +44,7 @@ interface Props {
   onClose: () => void;
   onNavigateToMember: (m: Member) => void;
   onFocusSubtree: (id: string) => void;
-  onOpenProposalModal: (member: Member, mode?: 'edit' | 'add_child' | 'add_spouse') => void;
+  onOpenProposalModal: (member: Member, mode?: 'edit' | 'add_child' | 'add_spouse' | 'daughter' | 'sibling') => void;
   onOpenDirectAdminEdit: (member: Member) => void;
   onOpenKinshipFromMember: (member: Member) => void;
   /** Nhật ký sửa: đọc lịch sử của người này + Admin khôi phục giá trị cũ. */
@@ -272,7 +272,7 @@ export function MemberDetailDrawer({
               </p>
               <p className="text-base text-white/85">
                 {member.gioi_tinh === 'Nam' ? 'Nam' : 'Nữ'} • Thứ tự:{' '}
-                {member.vai_tro === 'vo_dau' ? `Vợ thứ ${member.thu_tu}` : `Con thứ ${member.thu_tu}`}
+                {member.vai_tro === 'vo_dau' ? `Vợ thứ ${member.thu_tu}` : member.vai_tro === 'con_re' ? 'Con rể' : `Con thứ ${member.thu_tu}`}
               </p>
             </div>
           </div>
@@ -481,7 +481,7 @@ export function MemberDetailDrawer({
               ))}
             {member.vai_tro !== 'xuat_dinh' && spouse && (
               <div className="flex items-center gap-2 py-1">
-                <span className="text-stone-500 w-14 shrink-0">Chồng:</span>
+                <span className="text-stone-500 w-14 shrink-0">{member.vai_tro === 'con_re' ? 'Vợ' : 'Chồng'}:</span>
                 <button
                   type="button"
                   className="text-red-800 hover:underline font-semibold cursor-pointer text-left"
@@ -767,16 +767,22 @@ export function MemberDetailDrawer({
                 className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
                 onClick={() => onOpenProposalModal(member, 'add_child')}
               >
-                <UserPlus className="w-3.5 h-3.5" /> Thêm con
+                <UserPlus className="w-3.5 h-3.5" /> Thêm con trai
               </button>
             )}
-            {member.vai_tro === 'xuat_dinh' && (
+            {member.vai_tro !== 'vo_dau' && (
+              <button type="button" className="px-3 rounded-xl border border-amber-400 bg-amber-50 font-bold" onClick={() => onOpenProposalModal(member,'daughter')}>Thêm con gái</button>
+            )}
+            {member.id_bo && member.vai_tro !== 'vo_dau' && member.vai_tro !== 'con_re' && (
+              <button type="button" className="px-3 rounded-xl border border-amber-400 bg-amber-50 font-bold" onClick={() => onOpenProposalModal(member,'sibling')}>Thêm anh chị em</button>
+            )}
+            {(member.vai_tro === 'xuat_dinh' || member.vai_tro === 'con_gai') && (
               <button
                 type="button"
                 className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
                 onClick={() => onOpenProposalModal(member, 'add_spouse')}
               >
-                <HeartHandshake className="w-3.5 h-3.5" /> Thêm vợ
+                <HeartHandshake className="w-3.5 h-3.5" /> {member.vai_tro === 'con_gai' ? 'Thêm chồng' : 'Thêm vợ'}
               </button>
             )}
             <button

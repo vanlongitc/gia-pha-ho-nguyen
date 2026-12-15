@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 // Mục 4 cải tiến 12/12/2026 — LUỒNG XÁC NHẬN CẢ HỌ (logic thuần, test được).
 //
 // Quy tắc trạng thái xac_nhan của một người:
@@ -118,12 +119,13 @@ export function descendantIds(
   rootId: string,
   includeWives = true,
 ): Set<string> {
+  const index = new Map(members.map(m => [m.id,m]));
   const childrenByFather = new Map<string, Member[]>();
   for (const m of members) {
     if (!m.id_bo) continue;
-    const list = childrenByFather.get(m.id_bo) ?? [];
+    const list = childrenByFather.get(branchParent(m,index)) ?? [];
     list.push(m);
-    childrenByFather.set(m.id_bo, list);
+    childrenByFather.set(branchParent(m,index), list);
   }
   const ids = new Set<string>();
   const stack = [rootId];
@@ -135,7 +137,7 @@ export function descendantIds(
   }
   if (includeWives) {
     for (const m of members) {
-      if (m.vai_tro === 'vo_dau' && m.id_chong && ids.has(m.id_chong)) ids.add(m.id);
+      if (inLaw(m) && m.id_chong && ids.has(m.id_chong)) ids.add(m.id);
     }
   }
   return ids;
@@ -176,11 +178,11 @@ export interface BranchProgress {
  */
 export function branchProgress(members: Member[]): BranchProgress {
   const doi2Heads = members
-    .filter((m) => m.doi === 2 && m.vai_tro !== 'vo_dau')
+    .filter((m) => m.doi === 2 && !inLaw(m))
     .sort((a, b) => a.thu_tu - b.thu_tu);
   const headDoi = doi2Heads.length >= 3 ? 2 : 3;
   const heads = members
-    .filter((m) => m.doi === headDoi && m.vai_tro !== 'vo_dau')
+    .filter((m) => m.doi === headDoi && !inLaw(m))
     .sort((a, b) => a.thu_tu - b.thu_tu || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
   const byId = new Map(members.map((m) => [m.id, m]));
   const branches: BranchHead[] = heads.map((head) => {

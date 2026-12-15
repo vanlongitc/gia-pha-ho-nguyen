@@ -214,7 +214,7 @@ export function ConfirmationPage({
                       Đời {m.doi} • {VAI_TRO_LABELS[m.vai_tro]} •{' '}
                       {m.trang_thai === 'da_mat' ? 'Đã mất' : 'Còn sống'}
                       {father ? ` • Con của ${father.ho_ten}` : ''}
-                      {husband ? ` • Vợ của ${husband.ho_ten}` : ''}
+                      {husband ? ` • ${m.vai_tro === 'con_re' ? 'Chồng' : 'Vợ'} của ${husband.ho_ten}` : ''}
                     </p>
                   </div>
                   <span

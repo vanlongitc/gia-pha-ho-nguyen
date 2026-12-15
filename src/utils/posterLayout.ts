@@ -1,3 +1,4 @@
+import { inLaw, branchParent } from './relations.ts';
 // Lệnh CL 011 — xếp phả đồ khổ 120×240 theo cành (contour), đơn vị mm.
 // Hàm thuần: không DOM/canvas. renderPosterCanvas chỉ vẽ theo kết quả này.
 // Lần 2 (nhận xét CL 13/12): bề ngang đo bằng xếp thật contour từng đời,
@@ -106,8 +107,8 @@ export function wrapWords(text: string, fontMm: number, innerW: number, o?: Post
 }
 
 export const isStandaloneDau = (m: Member) =>
-  m.vai_tro === 'vo_dau' && !String(m.id_chong || '').trim() && Boolean(String(m.id_bo || '').trim());
-const isMain = (m: Member) => m.vai_tro !== 'vo_dau' || isStandaloneDau(m);
+  inLaw(m) && !String(m.id_chong || '').trim() && Boolean(String(m.id_bo || '').trim());
+const isMain = (m: Member) => !inLaw(m) || isStandaloneDau(m);
 
 /** Dòng năm gọn cho bản in: "1892–1970" / "1892–" / "1892" (không "Sinh:"). */
 export function posterLifeText(m: Member): string {
@@ -145,7 +146,7 @@ export function personTextLines(m: Member, wives: Member[], innerW: number, o?: 
   const life = posterLifeText(m);
   if (life) lines.push({ text: life, fontMm: fs, kind: 'life', memberId: m.id, gapBeforeMm: 0.5 });
   for (const wife of wives) {
-    wrapWords(wife.ho_ten.toUpperCase(), fs, innerW, o).forEach((t, i) =>
+    wrapWords((wife.vai_tro === 'con_re' ? 'RỂ · ' : '') + wife.ho_ten.toUpperCase(), fs, innerW, o).forEach((t, i) =>
       lines.push({ text: t, fontMm: fs, kind: 'wife', memberId: wife.id, gapBeforeMm: i === 0 ? 1.5 : 0 }));
     const wl = posterLifeText(wife);
     if (wl) lines.push({ text: wl, fontMm: fs, kind: 'life', memberId: wife.id, gapBeforeMm: 0.5 });
@@ -157,27 +158,28 @@ const linesHeightMm = (lines: PosterTextLine[]) =>
   4 + lines.reduce((s, l) => s + l.fontMm * 1.25 + l.gapBeforeMm, 0); // đệm trên/dưới 2+2
 
 export function buildPosterTree(members: Member[]) {
+  const index = new Map(members.map(m => [m.id,m]));
   const main = members.filter(isMain);
   const ids = new Set(main.map((m) => m.id));
   const byId = new Map(members.map((m) => [m.id, m]));
   const wivesOf = new Map<string, Member[]>();
   for (const m of members) {
-    if (m.vai_tro === 'vo_dau' && m.id_chong && ids.has(m.id_chong)) {
+    if (inLaw(m) && m.id_chong && ids.has(m.id_chong)) {
       const a = wivesOf.get(m.id_chong) ?? []; a.push(m); wivesOf.set(m.id_chong, a);
     }
   }
   for (const a of wivesOf.values()) a.sort((x, y) => x.thu_tu - y.thu_tu || x.id.localeCompare(y.id));
   const childrenOf = new Map<string, Member[]>();
   for (const m of main) {
-    if (m.id_bo && ids.has(m.id_bo) && m.id_bo !== m.id) {
-      const a = childrenOf.get(m.id_bo) ?? []; a.push(m); childrenOf.set(m.id_bo, a);
+    if (m.id_bo && ids.has(branchParent(m,index)) && m.id_bo !== m.id) {
+      const a = childrenOf.get(branchParent(m,index)) ?? []; a.push(m); childrenOf.set(branchParent(m,index), a);
     }
   }
   // Anh chị em theo thu_tu; con dâu chưa rõ chồng xếp cuối (chuẩn 13/12).
   for (const a of childrenOf.values())
     a.sort((x, y) => Number(isStandaloneDau(x)) - Number(isStandaloneDau(y)) || x.thu_tu - y.thu_tu || x.id.localeCompare(y.id));
   const roots = main
-    .filter((m) => !m.id_bo || !ids.has(m.id_bo))
+    .filter((m) => !m.id_bo || !ids.has(branchParent(m,index)))
     .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu || a.id.localeCompare(b.id));
   return { main, wivesOf, childrenOf, roots, byId };
 }
@@ -191,9 +193,9 @@ export function longestStdWord(members: Member[], o?: PosterLayoutOptions) {
   };
   for (const m of members) {
     if (m.doi < 5) continue;
-    if (m.vai_tro !== 'vo_dau' || isStandaloneDau(m))
+    if (!inLaw(m) || isStandaloneDau(m))
       for (const w of m.ho_ten.toUpperCase().split(/\s+/)) consider(w, fontMainMm(5, o));
-    if (m.vai_tro === 'vo_dau')
+    if (inLaw(m))
       for (const w of m.ho_ten.toUpperCase().split(/\s+/)) consider(w, fontSubMm(5, o));
     const life = posterLifeText(m);
     if (life) consider(life, fontSubMm(5, o));
@@ -388,9 +390,9 @@ function layoutOnce(members: Member[], o: PosterLayoutOptions): PosterLayout {
     let i = 0;
     while (i < kids.length) {
       // Suất đinh đời 1–4 ô riêng; đời 5+ gom như cũ.
-      if ((kids[i].vai_tro === 'con_gai' || (kids[i].doi >= 5 && !isStandaloneDau(kids[i]))) && !hasKids(kids[i])) {
+      if ((kids[i].vai_tro === 'con_gai' || (kids[i].doi >= 5 && !isStandaloneDau(kids[i]))) && !hasKids(kids[i]) && !wivesOf.has(kids[i].id)) {
         let j = i;
-        while (j < kids.length && (kids[j].vai_tro === 'con_gai' || (kids[j].doi >= 5 && !isStandaloneDau(kids[j]))) && !hasKids(kids[j])) j++;
+        while (j < kids.length && (kids[j].vai_tro === 'con_gai' || (kids[j].doi >= 5 && !isStandaloneDau(kids[j]))) && !hasKids(kids[j]) && !wivesOf.has(kids[j].id)) j++;
         groups.push(kids.slice(i, j));
         i = j;
       } else { groups.push([kids[i]]); i++; }
@@ -861,7 +863,7 @@ export function measurePoster(members: Member[], o: PosterLayoutOptions = {}): P
   const mainByDoi: Record<number, number> = {}, wivesByDoi: Record<number, number> = {};
   for (const m of main) mainByDoi[m.doi] = (mainByDoi[m.doi] ?? 0) + 1;
   for (const m of members)
-    if (m.vai_tro === 'vo_dau' && m.id_chong) wivesByDoi[m.doi] = (wivesByDoi[m.doi] ?? 0) + 1;
+    if (inLaw(m) && m.id_chong) wivesByDoi[m.doi] = (wivesByDoi[m.doi] ?? 0) + 1;
   const layout = layoutPoster(members, o);
   // Bảng 5 phương án (lần 3 mục 5.3): nới mục 4 đã là mặc định (khe 4mm,
   // đệm 1,5mm, làn nhãn 20mm); B gấp đời chặn nhiều nhất + khe line 20mm.
