@@ -2,8 +2,8 @@ import { duongToIds } from '../src/utils/duongTo';
 import assert from 'node:assert/strict';
 import { CSV_COLUMNS, type Member } from '../src/types/genealogy';
 import { parseCSVToMembers,parseMembersCsv,serializeMembersCsv,parseBackupJson,serializeBackupJson } from '../src/utils/csv';
-import { getFamilyRelations,buildLunarAnniversaryCalendar } from '../src/utils/genealogyRules';
-import { buildOrgTreeLayout } from '../src/utils/treeLayout';
+import { normalizeHoTen, getFamilyRelations,buildLunarAnniversaryCalendar } from '../src/utils/genealogyRules';
+import { buildOrgTreeLayout, familyCardHeight, CARD_HEADER_H, EDIT_ROW_H, WIFE_ROW_H } from '../src/utils/treeLayout';
 import { buildPosterTree } from '../src/utils/posterLayout';
 import { calculateVietnameseKinship } from '../src/utils/kinship';
 import { maternalIds,relativeDraft } from '../src/utils/relations';
@@ -70,3 +70,25 @@ assert.equal(parseCSVToMembers(csv+'\n'+csv.split('\n')[1]).members.length,0);
 assert.equal(parseCSVToMembers(csv.replace('con_re','unknown_role')).members.length,0);
 assert.throws(()=>parseBackupJson(serializeBackupJson([...family,root],[])));
 assert.throws(()=>parseBackupJson('{"members":[]}'));
+
+ // V1.2 hotfix: siblings are independent, each spouse belongs to exactly one card.
+ assert.equal(normalizeHoTen('  NGUYỄN   THỊ DUNG  '), 'Nguyễn Thị Dung');
+ assert.equal(normalizeHoTen('Phan Hữu Tuấn'.normalize('NFD')), 'Phan Hữu Tuấn');
+ const sisterA={...make('S1',2,'con_gai','A'),ho_ten:'Nguyễn Thị Dung',thu_tu:3};
+ const sisterB={...make('S2',2,'con_gai','A'),ho_ten:'Nguyễn Thị Nga',thu_tu:4};
+ const sonInLaw={...make('S1H',2,'con_re','','','S1'),ho_ten:'Phan Hữu Tuấn'};
+ const sisters=[root,sisterA,sisterB,sonInLaw];
+ for (const onlyDoi of [undefined,2]) {
+   for (const edit of [false,true]) {
+     const tree=buildOrgTreeLayout(sisters,new Set(),null,edit,undefined,undefined,onlyDoi);
+     const a=tree.cardById.get('S1')!, b=tree.cardById.get('S2')!;
+     assert.notEqual(a,b);
+     assert.equal(tree.cardById.get('S1H'),a);
+     assert.deepEqual(a.wives.map(w=>w.id),['S1H']);
+     assert.equal(b.wives.length,0);
+     assert.ok(a.x+a.width<b.x);
+     assert.ok(a.height >= CARD_HEADER_H+35+WIFE_ROW_H+(edit?EDIT_ROW_H:0)+12);
+     assert.equal(a.height, familyCardHeight(sisterA,[sonInLaw],edit));
+   }
+ }
+ console.log('Hotfix: hai chị em hai khung, con rể đúng vợ, không chồng khung, tên viết thường đạt');

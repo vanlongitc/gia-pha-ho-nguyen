@@ -261,7 +261,7 @@ function normalizeMemberChangeRow(row: any): MemberChange {
 function normalizeMemberRow(row: any): Member {
   return {
     id: String(row.id ?? '').trim(),
-    ho_ten: String(row.ho_ten ?? '').trim(),
+    ho_ten: normalizeHoTen(row.ho_ten),
     vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai', 'con_re'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
     gioi_tinh: row.gioi_tinh === 'Nu' ? 'Nu' : 'Nam',
     doi: Math.max(1, Number(row.doi) || 1),
@@ -801,8 +801,7 @@ export function useGenealogyStore() {
    */
   const withSpouseNoteSync = useCallback(
     (updatedRows: Member[], replaceAll = false): Member[] => {
-      // Tên luôn hoa hoàn toàn; kể cả chỉ khác hoa/thường vẫn đồng bộ ghi
-      // chú phối ngẫu về tên hoa.
+      // Tên hồ sơ viết hoa chữ đầu; ghi chú phối ngẫu giữ quy ước cũ.
       updatedRows = updatedRows.map((m) => applyHoTenUpper(m));
       const currentById = new Map(members.map((m) => [m.id, m]));
       const result = new Map(updatedRows.map((m) => [m.id, m]));

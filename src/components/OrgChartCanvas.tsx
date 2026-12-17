@@ -1272,7 +1272,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
 
         {/* Card Header Bar */}
         <div
-          className={`flex items-center justify-between px-2 py-1 ${card.isFounder ? '' : 'rounded-t-[10px]'} text-[10px] font-semibold ${roleTheme.topBar}`}
+          className={`flex items-center justify-between px-2 py-1 ${card.isFounder ? '' : 'rounded-t-[10px]'} shrink-0 text-[10px] font-semibold ${roleTheme.topBar}`}
         >
           <span className="truncate-vn">
             Đời {member.doi} •{' '}
@@ -1342,7 +1342,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
               e.stopPropagation();
               onClickCard(member);
             }}
-            className={`rounded px-1 py-0.5 min-h-[35px] flex flex-col justify-center cursor-pointer touch-manipulation active:bg-amber-100/80 ${
+            className={`rounded px-1 py-0.5 min-h-[35px] shrink-0 flex flex-col justify-center cursor-pointer touch-manipulation active:bg-amber-100/80 ${
               selectedMemberId === member.id ? 'bg-amber-100/80' : ''
             } ${highlightedMemberId === member.id ? 'bg-amber-200/70' : ''}`}
           >
@@ -1457,7 +1457,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 style={{
                   height: wifeRowHeight(wife, compactWife, Boolean(avatarUrls?.get(wife.id))),
                 }}
-                className={`border-t border-stone-300/70 rounded px-1 py-0.5 cursor-pointer flex items-center gap-1.5 overflow-hidden ${
+                className={`border-t border-stone-300/70 rounded px-1 py-0.5 cursor-pointer flex shrink-0 items-center gap-1.5 overflow-hidden ${
                   wifeSelected ? 'bg-amber-100/80' : ''
                 } ${wifeHighlighted ? 'bg-amber-200/70' : ''}`}
               >
@@ -1479,12 +1479,13 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                     className="ten-vn font-display font-bold leading-[1.45] pt-px text-stone-900 flex-1"
                     style={{
                       fontSize: fitNameFontSize(
-                        wife.ho_ten,
+                        (wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten,
                         CARD_WIDTH -
                           24 -
                           (avatarUrls?.get(wife.id) ? AVATAR_WIFE_PX + 6 : 0) -
                           (wife.trang_thai === 'da_mat' && wife.ngay_gio_am ? 58 : 0) -
-                          (wife.xac_nhan === 'da_xac_nhan' ? XAC_NHAN_BADGE_PX : 0),
+                          (wife.xac_nhan === 'da_xac_nhan' ? XAC_NHAN_BADGE_PX : 0) -
+                          (editableMode ? 50 : 0) - (wifePending ? 12 : 0) - (wifeWarning ? 14 : 0),
                         11,
                       ),
                     }}
@@ -1611,7 +1612,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
           <div
             data-no-pan="true"
             onClick={(e) => e.stopPropagation()}
-            className="flex items-center justify-between gap-0.5 px-1.5 pb-1 text-[10px]"
+            className="flex shrink-0 items-center justify-between gap-0.5 px-1.5 pb-1 text-[10px]"
           >
             <div className="flex items-center gap-0.5">
               {(member.id_bo || member.id_chong) && (

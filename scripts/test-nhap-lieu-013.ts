@@ -134,7 +134,7 @@ check('link http: bỏ', safeMapLink('http://x.y'), '');
 const csv = serializeMembersCsv(r1.added);
 check('CSV mới có 26 cột', csv.replace(/^﻿/, '').split(/\r?\n/)[0].split(',').length, 26);
 const back = parseCSVToMembers(csv);
-check('CSV 26 cột đọc lại giữ biệt danh', back.members.find((m) => m.ho_ten === 'MẪU VĂN BÌNH')?.biet_danh, 'Cụ Đồ');
+check('CSV 26 cột đọc lại giữ biệt danh', back.members.find((m) => m.ho_ten === 'Mẫu Văn Bình')?.biet_danh, 'Cụ Đồ');
 const old23 = parseCSV(csv).map(row => row.slice(0,23).map(cell => '"'+cell.replaceAll('"','""')+'"').join(',')).join('\n');
 const backOld = parseCSVToMembers(old23);
 check('CSV cũ 23 cột vẫn đọc được', [backOld.members.length, backOld.members[0]?.biet_danh], [12, '']);

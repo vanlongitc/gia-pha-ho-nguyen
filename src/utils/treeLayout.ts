@@ -23,7 +23,7 @@ export const ROW_PAD_H = 6; // py-0.5 + spacing inside a row block
 export const WIFE_ROW_H = 39; // lệnh 023: tên 17 (11px, leading 1.45 + 1px) + năm 14 + đệm 4 + viền 1 + dư 3 cho dấu chồng (Ễ, Ỗ) — 35 cũ thiếu 2px nên iPhone cắt đầu dấu
 export const WIFE_ROW_COMPACT_H = 23; // edit mode with 3 wives: name only, no life line (23 = tên 17 + đệm 4 + dư 2 cho dấu chồng)
 export const EDIT_ROW_H = 22; // admin controls row at the card bottom (edit mode only)
-export const CARD_BOTTOM_PAD_H = 6;
+export const CARD_BOTTOM_PAD_H = 14; // 8px body padding + 4px border + 2px breathing room
 // Bản Nâng cấp: ảnh đại diện tròn trên ô cây. Ảnh nằm bên trái khối tên;
 // chiều cao ô tính lại theo ảnh để tên vẫn hiện đầy đủ, không tràn khung.
 export const AVATAR_PRIMARY_PX = 30; // ảnh người chính (chồng/con gái)
@@ -134,7 +134,7 @@ export function familyCardHeight(
   const rightColH =
     primary.trang_thai === 'da_mat' && primary.ngay_gio_am ? 30 : 0;
   const husbandBlock =
-    Math.max(husbandTextH, hasAvatar ? AVATAR_PRIMARY_PX : 0, rightColH) + ROW_PAD_H;
+    Math.max(35, Math.max(husbandTextH, hasAvatar ? AVATAR_PRIMARY_PX : 0, rightColH) + ROW_PAD_H);
   const wivesBlock = wives.reduce(
     (sum, w) => sum + wifeRowHeight(w, compact, Boolean(avatarIds?.has(w.id))),
     0,
@@ -147,12 +147,6 @@ export function familyCardHeight(
     CARD_BOTTOM_PAD_H
   );
 }
-/**
- * Gộp tối đa 3 con gái vào 1 ô (chốt 13/12): chị em
- * gái LIÊN TIẾP cùng bố, không có con nối theo mình thì gộp thành 1 ô tối
- * đa 3 dòng (có thông tin chồng vẫn gộp, xem chi tiết; chỉ người có con
- * nối riêng mới giữ ô riêng). Trả danh sách nhóm con theo thu_tu.
- */
 /**
  * Lệnh 026: thứ tự trái → phải của các ô chính đúng như trên cây.
  * Duyệt sâu từ gốc đời 1 (theo thứ tự), con theo thứ tự anh chị em
@@ -186,30 +180,12 @@ export function treeLeftToRightOrder(
   return order;
 }
 
+/** Mỗi người huyết thống có ô riêng; vợ/chồng chỉ nằm trong ô phối ngẫu đúng ID. */
 export function groupChildrenForMerge(
   kids: Member[],
-  hasChildren: (id: string) => boolean,
+  _hasChildren: (id: string) => boolean,
 ): Member[][] {
-  const eligible = (m: Member) =>
-    m.vai_tro === 'con_gai' && !hasChildren(m.id);
-  const groups: Member[][] = [];
-  for (let i = 0; i < kids.length; i++) {
-    if (eligible(kids[i])) {
-      const grp = [kids[i]];
-      while (grp.length < 3 && i + grp.length < kids.length && eligible(kids[i + grp.length])) {
-        grp.push(kids[i + grp.length]);
-      }
-      if (grp.length >= 2) {
-        groups.push(grp);
-        i += grp.length - 1;
-      } else {
-        groups.push([kids[i]]);
-      }
-    } else {
-      groups.push([kids[i]]);
-    }
-  }
-  return groups;
+  return kids.map((kid) => [kid]);
 }
 
 /** Chiều cao ô gộp con gái: header + mỗi người 1 dòng (tên + năm như dòng vợ). */
@@ -561,25 +537,7 @@ export function buildOrgTreeLayout(
     };
   };
 
-  const rootTrees = onlyDoi
-    ? // Gộp tối đa 3 chị em gái liên tiếp cùng bố một ô như trên cây.
-      (() => {
-        const trees: InternalTreeNode[] = [];
-        let i = 0;
-        while (i < activeRoots.length) {
-          const fatherId = activeRoots[i].id_bo;
-          const family: Member[] = [];
-          while (i < activeRoots.length && activeRoots[i].id_bo === fatherId) {
-            family.push(activeRoots[i]);
-            i++;
-          }
-          for (const group of groupChildrenForMerge(family, () => false)) {
-            trees.push(buildSubtree(group[0], 0, group.slice(1)));
-          }
-        }
-        return trees;
-      })()
-    : activeRoots.map((r) => buildSubtree(r, 0));
+  const rootTrees = activeRoots.map((r) => buildSubtree(r, 0));
 
   // Level Y positions from the tallest card on each level (card height varies
   // with wife count), so a tall card never overlaps the level below it.

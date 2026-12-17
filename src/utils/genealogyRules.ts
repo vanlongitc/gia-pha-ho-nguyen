@@ -3,21 +3,12 @@ import { DataWarning, Member } from '../types/genealogy';
 
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
 
-/**
- * Chuẩn viết hoa họ tên: thành viên cập nhật chỉ cần đánh tên thường,
- * app nhận dạng lên phả đồ/bản in thì viết hoa hoàn toàn cả họ và tên.
- * Chuẩn hoá NFC, gộp khoảng trắng thừa, hoa toàn bộ theo locale vi-VN
- * (giữ nguyên dấu).
- */
+/** Chuẩn họ tên tiếng Việt: viết hoa chữ đầu mỗi từ, giữ dấu (NFC). */
 export function normalizeHoTen(value: unknown): string {
-  return String(value ?? '')
-    .normalize('NFC')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLocaleUpperCase('vi-VN');
+  return titleCaseName(String(value ?? '').normalize('NFC'));
 }
 
-/** Áp chuẩn hoa họ tên cho một bản ghi người (không đổi dữ liệu khác). */
+/** Áp chuẩn viết hoa chữ đầu cho một bản ghi (giữ tên hàm cũ để tương thích). */
 export function applyHoTenUpper<T extends { ho_ten?: string }>(m: T): T {
   const ho_ten = normalizeHoTen(m.ho_ten);
   return ho_ten === m.ho_ten ? m : { ...m, ho_ten };
@@ -860,7 +851,7 @@ export function titleCaseName(name: string): string {
 export function syncSpouseNoteName(note: string, oldName: string, newName: string): string {
   const oldClean = String(oldName ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
   // Tên đồng bộ vào ghi chú vợ/chồng theo chuẩn hoa hoàn toàn.
-  const newClean = normalizeHoTen(newName);
+  const newClean = normalizeHoTen(newName).toLocaleUpperCase('vi-VN');
   if (!note || !oldClean || !newClean) return note;
   // Thay mọi dạng viết của tên cũ (nguyên văn, Title Case, thường, HOA)
   // bằng tên mới viết hoa; tên không đổi nội dung nhưng ghi chú còn dạng
@@ -869,7 +860,7 @@ export function syncSpouseNoteName(note: string, oldName: string, newName: strin
     oldClean,
     titleCaseName(oldClean),
     oldClean.toLocaleLowerCase('vi-VN'),
-    normalizeHoTen(oldClean),
+    oldClean.toLocaleUpperCase('vi-VN'),
   ])].filter((v) => v && v !== newClean);
   let next = note;
   for (const v of variants) next = next.split(v).join(newClean);
@@ -883,7 +874,7 @@ export function syncSpouseNoteName(note: string, oldName: string, newName: strin
  * chữa được). Giữ phần đuôi sau tên đúng (vd năm sinh chồng "… 1999").
  */
 export function canonicalWifeOfNote(note: string, husbandName: string): string {
-  const husband = normalizeHoTen(husbandName);
+  const husband = normalizeHoTen(husbandName).toLocaleUpperCase('vi-VN');
   if (!note || !husband) return note;
   const variants = [...new Set([husband, titleCaseName(husband), husband.toLocaleLowerCase('vi-VN')])];
   return note.replace(/(vợ của\s+)([^;.\n,]+)/gi, (whole, prefix: string, segment: string) => {
@@ -901,7 +892,7 @@ export function canonicalWifeOfNote(note: string, husbandName: string): string {
 
 /** Chuẩn hoá đoạn "Chồng: X" / "Vợ: X" trong ghi chú theo tên phối ngẫu đúng. */
 export function canonicalSpouseLabelNote(note: string, label: 'Chồng' | 'Vợ', spouseName: string): string {
-  const spouse = normalizeHoTen(spouseName);
+  const spouse = normalizeHoTen(spouseName).toLocaleUpperCase('vi-VN');
   if (!note || !spouse) return note;
   const re = new RegExp('(' + label + ':\\s*)([^;.\\n,]+)', 'gi');
   return note.replace(re, (_whole, prefix: string, segment: string) => {
