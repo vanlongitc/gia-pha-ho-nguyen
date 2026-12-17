@@ -686,19 +686,6 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
 
   return (
     <div className="relative flex-1 w-full h-full overflow-hidden bg-[#f7ead0] select-none">
-      {/* Heritage header strip — ghim ở đầu cây như cũ (ảnh chiếu thư đỏ).
-          Lệnh 023: nằm DƯỚI lớp cây (vùng cây z-[6]) — trước đây băng rồng
-          đè lên thẻ khi kéo/phóng to trên điện thoại (che "Đời…").
-          Lệnh 025: hiện cả trên máy tính (cao 64px, căn giữa), vẫn nằm dưới thẻ. */}
-      <div className="absolute top-0 left-0 right-0 z-[5] flex justify-center pointer-events-none px-1 sm:pt-1">
-        <img
-          src="/images/ui-title-banner.png"
-          alt="Gia phả dòng tộc"
-          className="w-full sm:w-auto sm:h-16 h-auto object-contain"
-          draggable={false}
-        />
-      </div>
-
       {/* Subtle heritage grid pattern */}
       <div
         className="absolute inset-0 pointer-events-none opacity-35"
