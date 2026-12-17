@@ -4,29 +4,51 @@
 // test-gan-me-thanh-vien)
 // không chạy ở đây.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mjsTests = [
+  'scripts/test-preview.mjs',
   'scripts/test-change-log.mjs',
   'scripts/test-data-rules.mjs',
   'scripts/test-seed-mau.mjs',
   'scripts/test-xung-ho.mjs',
+  'scripts/test-thu-tu-hook.mjs',
 ];
 const tsTests = [
-  "scripts/test-extended.ts",
+  'scripts/test-extended.ts',
   'scripts/test-diff-compare.ts',
   'scripts/test-xac-nhan-016.ts',
   'scripts/test-xac-nhan-gio.ts',
   'scripts/test-chon-con-me.ts',
   'scripts/test-ghi-chu-vo.ts',
+  'scripts/test-nhap-lieu-013.ts',
+  'scripts/test-doi-mat-khau-024.ts',
+  'scripts/test-mo-phan-024.ts',
+  'scripts/test-them-nguoi-ban-in-024.ts',
+  'scripts/test-an-truong-025.ts',
+  'scripts/test-thu-tu-doi-026.ts',
+  'scripts/test-anh-mo-027.ts',
+  'scripts/test-thay-anh-nam-028.ts',
+  'scripts/test-doi-cho-gio-029.ts',
+  'scripts/test-duong-to-030.ts',
+  'scripts/test-xoa-anh-031.ts',
+  'scripts/test-port-ocach-032.ts',
+  'scripts/test-tien-do-dang-nhap-037.ts',
+  'scripts/test-ban-in-o-ngang.ts',
+  'scripts/test-xuat-jpeg.ts',
+  'scripts/test-vach-chia-ngan.ts',
+  'scripts/test-line-vr5.ts',
+  // .mjs nhưng import thẳng file .ts nên đóng gói qua esbuild như test .ts.
+  'scripts/test-thu-tu.mjs',
 ];
 
-const out = mkdtempSync(join(tmpdir(), 'gia-pha-test-'));
+// Thư mục tạm nằm trong node_modules để test .ts gọi được gói npm (read-excel-file).
+mkdirSync(join(root, 'node_modules', '.cache'), { recursive: true });
+const out = mkdtempSync(join(root, 'node_modules', '.cache', 'gia-pha-test-'));
 let failed = 0;
 
 function run(file, label) {

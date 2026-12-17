@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { loginEmailFor, missingLoginEmailVar } from '../lib/loginAccounts';
+import { loginAttemptsFor, missingLoginEmailVars } from '../lib/loginAccounts';
 import {
   AppSettings,
   CSV_COLUMNS,
@@ -19,8 +19,6 @@ import {
   XacNhanStatus,
 } from '../types/genealogy';
 import {
-  CHANGE_CONTEXT_COLUMNS,
-  isMissingChangeContextColumnError,
   isMissingMemberChangesTableError,
   loadEditorName,
   makeChangeContext,
@@ -28,10 +26,22 @@ import {
   saveEditorName,
   changeContextColumns,
 } from '../utils/changeLog';
-import { syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
+import {
+  applyGioStatus,
+  applyHoTenUpper,
+  applySiblingOrderShift,
+  canonicalSpouseLabelNote,
+  canonicalWifeOfNote,
+  isStandaloneDaughterInLaw,
+  normalizeHoTen,
+  reassignThuTuByAge,
+  syncSpouseNoteName,
+} from '../utils/genealogyRules';
 import { motherConfirmRows } from '../utils/motherProposal';
 import type { SelectedWritePlan } from '../utils/diffCompare';
-import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
+import { compressGravePhoto, compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
+import { newPasswordProblem, type DoiMatKhauTarget } from '../utils/matKhau';
+import { CHO_XOA_THONG_BAO, graveRealCount, graveSlotLabel, graveSlotProblem, isChoXoa, slotFromCaption, SERVER_MAX_GRAVE_ROWS, upsertMediaById } from '../utils/moPhan';
 import {
   confirmBoi,
   disputesForMember,
@@ -77,14 +87,33 @@ function normalizeSettings(row: any): AppSettings {
   };
 }
 
+/** Chuẩn hoa họ tên trong đề xuất chờ duyệt (kể cả đề xuất cũ chữ thường). */
+function normalizePendingRequest(row: any): PendingRequest {
+  const req = row as PendingRequest;
+  const delta = req?.changes?.ho_ten;
+  if (!delta) return req;
+  return {
+    ...req,
+    changes: {
+      ...req.changes,
+      ho_ten: {
+        old: delta.old == null ? delta.old : normalizeHoTen(delta.old),
+        new: delta.new == null ? delta.new : normalizeHoTen(delta.new),
+      },
+    },
+  };
+}
+
 function normalizeMediaRow(row: any): MemberMedia {
   return {
     id: String(row.id ?? ''),
     member_id: String(row.member_id ?? ''),
-    kind: ['avatar', 'photo', 'audio'].includes(row.kind) ? row.kind : 'photo',
+    kind: ['avatar', 'photo', 'audio', 'mo'].includes(row.kind) ? row.kind : 'photo',
     url: String(row.url ?? ''),
     caption: String(row.caption ?? ''),
     created_at: String(row.created_at ?? ''),
+    xoa_de_xuat_boi: String(row.xoa_de_xuat_boi ?? ''),
+    xoa_de_xuat_luc: String(row.xoa_de_xuat_luc ?? ''),
   };
 }
 
@@ -124,6 +153,10 @@ function stripToDbMember(m: Member, ctx?: ChangeContext) {
     ghi_chu: m.ghi_chu ?? '',
     chua_xac_minh: m.chua_xac_minh === true,
     id_me: m.id_me ?? '',
+    // Lệnh 013: biệt danh, nơi an táng, link bản đồ mộ.
+    biet_danh: m.biet_danh ?? '',
+    noi_an_tang: m.noi_an_tang ?? '',
+    link_ban_do: m.link_ban_do ?? '',
     // Mục 4: trạng thái xác nhận cả họ (chưa chạy migration thì đường ghi
     // tự bỏ 3 cột này như id_me — xem upsertMemberRowsToSupabase).
     xac_nhan: m.xac_nhan ?? 'chua',
@@ -164,6 +197,19 @@ export function isMissingConfirmationError(error: {
       error.code === '42703' ||
       error.code === '42P01' ||
       /column|schema cache|does not exist|could not find/i.test(msg))
+  );
+}
+
+/** Lệnh 013: 3 cột mới của members. */
+export const MO_PHAN_COLUMNS = ['biet_danh', 'noi_an_tang', 'link_ban_do'] as const;
+
+/** Lỗi do chưa chạy 013-nhap-lieu.sql (thiếu cột biet_danh/noi_an_tang/link_ban_do)? */
+export function isMissingMoPhanColumnError(error: { message?: string; code?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const msg = error.message ?? '';
+  return (
+    /biet_danh|noi_an_tang|link_ban_do/.test(msg) &&
+    (error.code === 'PGRST204' || error.code === '42703' || /column|schema cache/i.test(msg))
   );
 }
 
@@ -222,7 +268,8 @@ function normalizeMemberRow(row: any): Member {
     id_bo: String(row.id_bo ?? '').trim(),
     id_chong: String(row.id_chong ?? '').trim(),
     thu_tu: Math.max(1, Number(row.thu_tu) || 1),
-    trang_thai: row.trang_thai === 'da_mat' ? 'da_mat' : 'con_song',
+    trang_thai:
+      row.trang_thai === 'da_mat' || String(row.ngay_gio_am ?? '').trim() ? 'da_mat' : 'con_song',
     nam_sinh: String(row.nam_sinh ?? '').trim(),
     ngay_mat: String(row.ngay_mat ?? '').trim(),
     ngay_gio_am: String(row.ngay_gio_am ?? '').trim(),
@@ -237,6 +284,9 @@ function normalizeMemberRow(row: any): Member {
     ghi_chu: String(row.ghi_chu ?? '').trim(),
     chua_xac_minh: row.chua_xac_minh === true || row.chua_xac_minh === 1 || row.chua_xac_minh === '1',
     id_me: String(row.id_me ?? '').trim(),
+    biet_danh: String(row.biet_danh ?? '').trim(),
+    noi_an_tang: String(row.noi_an_tang ?? '').trim(),
+    link_ban_do: String(row.link_ban_do ?? '').trim(),
     xac_nhan: (['chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'].includes(row.xac_nhan)
       ? row.xac_nhan
       : 'chua') as XacNhanStatus,
@@ -285,7 +335,7 @@ export function useGenealogyStore() {
     if (!isSupabaseConfigured) {
       try {
         const saved = localStorage.getItem(LS_REQUESTS_KEY);
-        if (saved) return JSON.parse(saved);
+        if (saved) return (JSON.parse(saved) as PendingRequest[]).map(normalizePendingRequest);
       } catch {
         // ignore
       }
@@ -424,7 +474,7 @@ export function useGenealogyStore() {
         const m = localStorage.getItem(LS_MEMBERS_KEY);
         if (m) setMembers(JSON.parse(m).map(normalizeMemberRow));
         const r = localStorage.getItem(LS_REQUESTS_KEY);
-        if (r) setRequests(JSON.parse(r));
+        if (r) setRequests((JSON.parse(r) as PendingRequest[]).map(normalizePendingRequest));
         const s = localStorage.getItem(LS_SETTINGS_KEY);
         if (s) setSettings(normalizeSettings(JSON.parse(s)));
       } catch {
@@ -438,6 +488,17 @@ export function useGenealogyStore() {
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
 
+    if (role === 'guest') {
+      setMembers([]);
+      setRequests([]);
+      setStories([]);
+      setMedia([]);
+      setConfirmations([]);
+      setUndoStack([]);
+      setSettings(DEFAULT_SETTINGS);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     let upgradeChannel: ReturnType<typeof supabase.channel> | null = null;
 
@@ -456,7 +517,7 @@ export function useGenealogyStore() {
           console.error('Supabase members fetch error:', membersRes.error);
           setRealtimeStatus('error');
           showToast(
-            `Lỗi tải bảng members trên Supabase: ${membersRes.error.message}. Đang hiển thị dữ liệu CSV gốc.`,
+            `Lỗi tải bảng members trên Supabase: ${membersRes.error.message}. Hãy tải lại trang.`,
             'error'
           );
         } else if (membersRes.data && membersRes.data.length > 0) {
@@ -469,7 +530,7 @@ export function useGenealogyStore() {
         }
 
         if (!reqsRes.error && reqsRes.data) {
-          setRequests(reqsRes.data as PendingRequest[]);
+          setRequests((reqsRes.data as PendingRequest[]).map(normalizePendingRequest));
         }
 
         if (!settingsRes.error && settingsRes.data) {
@@ -602,7 +663,7 @@ export function useGenealogyStore() {
         { event: '*', schema: 'public', table: 'pending_requests' },
         (payload) => {
           if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-            const incoming = payload.new as PendingRequest;
+            const incoming = normalizePendingRequest(payload.new);
             setRequests((prev) => {
               const idx = prev.findIndex((r) => r.req_id === incoming.req_id);
               const next = idx === -1 ? [...prev, incoming] : prev.map((r, i) => (i === idx ? incoming : r));
@@ -635,7 +696,7 @@ export function useGenealogyStore() {
       sb.removeChannel(channel);
       if (upgradeChannel) sb.removeChannel(upgradeChannel);
     };
-  }, [bundledMembers, showToast]);
+  }, [role, bundledMembers, showToast]);
 
   const pushUndo = useCallback((label: string, snapshot: Member[]) => {
     setUndoStack((prev) => [
@@ -644,93 +705,20 @@ export function useGenealogyStore() {
     ]);
   }, []);
 
-  // Ghi các hàng members lên Supabase kèm ngữ cảnh nhật ký sửa.
-  // Suy giảm nhẹ nhàng: chưa chạy migration id_me thì bỏ id_me; chưa chạy
-  // migration nhật ký (thiếu 5 cột last_*) thì bỏ ngữ cảnh và ghi như cũ,
-  // kèm toast nhắc chạy migration (một lần mỗi phiên).
-  // ctx có thể là hàm theo từng hàng (vd người mới source='create',
-  // người cũ source='admin_direct' trong cùng một đợt lưu).
-  const upsertMemberRowsToSupabase = useCallback(
-    async (
-      rows: Member[],
-      ctx?: ChangeContext | ((m: Member) => ChangeContext),
-    ): Promise<MemberWriteResult> => {
-      const result: MemberWriteResult = { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
-      if (!supabase) return result;
-      const ctxFor = (m: Member) => (typeof ctx === 'function' ? ctx(m) : ctx);
-      const BATCH_SIZE = 100;
-      for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-        let chunk: Record<string, unknown>[] = rows
-          .slice(i, i + BATCH_SIZE)
-          .map((m) => stripToDbMember(m, ctxFor(m)));
-        // Thử ghi; thiếu cột nào thì bỏ đúng nhóm cột đó rồi ghi lại.
-        for (;;) {
-          const { error } = await supabase.from('members').upsert(chunk, { onConflict: 'id' });
-          if (!error) break;
-          const missingIdMeCol =
-            /id_me/.test(error.message) &&
-            (error.code === 'PGRST204' || error.code === '42703' || /column|schema cache/i.test(error.message));
-          if (missingIdMeCol && chunk.some((r) => 'id_me' in r)) {
-            chunk = chunk.map(({ id_me: _idMe, ...rest }) => rest);
-            result.droppedIdMe = true;
-            continue;
-          }
-          if (isMissingConfirmationError(error) && chunk.some((r) => 'xac_nhan' in r)) {
-            chunk = chunk.map((r) => {
-              const copy = { ...r };
-              for (const col of XAC_NHAN_COLUMNS) delete copy[col];
-              return copy;
-            });
-            result.droppedXacNhan = true;
-            continue;
-          }
-          if (isMissingChangeContextColumnError(error) && chunk.some((r) => 'last_changed_by' in r)) {
-            chunk = chunk.map((r) => {
-              const copy = { ...r };
-              for (const col of CHANGE_CONTEXT_COLUMNS) delete copy[col];
-              return copy;
-            });
-            result.droppedChangeContext = true;
-            continue;
-          }
-          showToast(`Lỗi lưu Supabase: ${error.message}`, 'error');
-          throw error;
-        }
-      }
-      if (result.droppedChangeContext && !changeLogToastShownRef.current) {
-        changeLogToastShownRef.current = true;
-        showToast(
-          'Đã lưu như cũ. Nhật ký sửa chưa kích hoạt — cần chạy migration-2026-12-12-nhat-ky-sua.sql trên Supabase.',
-          'info',
-        );
-      }
-      return result;
-    },
-    [showToast],
-  );
-
-  /**
-   * Ghi members kèm KHÓA THEO PHIÊN BẢN (mục 2 cải tiến 12/12/2026).
-   * expectedVersions: id -> version đã đọc khi so sánh (null = người mới).
-   * - Kiểm tra trước phía client: đọc version hiện tại trên Supabase, lệch
-   *   bất kỳ dòng nào thì chặn toàn bộ đợt ghi (không ghi dòng nào) và ném
-   *   VersionConflictError để giao diện mở lại So sánh với bản mới.
-   * - Ưu tiên RPC save_members (security definer, chỉ UPDATE khi version còn
-   *   khớp). Chưa chạy migration (chưa có RPC) thì lùi về upsert cũ sau khi
-   *   đã kiểm tra version phía client.
-   */
   const saveRowsVersionChecked = useCallback(
     async (
       rows: Member[],
       ctx: ChangeContext | ((m: Member) => ChangeContext) | undefined,
       expectedVersions: Map<string, number | null>,
+      deleteIds: string[] = [],
+      deletionContext?: ChangeContext,
     ): Promise<MemberWriteResult> => {
       const result: MemberWriteResult = { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
-      if (!supabase || rows.length === 0) return result;
+      if (!supabase || (!rows.length && !deleteIds.length)) return result;
       const ctxFor = (m: Member) => (typeof ctx === 'function' ? ctx(m) : ctx);
 
       // 1) Kiểm tra version hiện tại trên máy chủ trước khi ghi bất cứ dòng nào.
-      const ids = rows.map((r) => r.id);
+      const ids = [...rows.map((r) => r.id), ...deleteIds];
       const { data: currentRows, error: readError } = await supabase
         .from('members')
         .select('id, version')
@@ -756,78 +744,36 @@ export function useGenealogyStore() {
         throw new VersionConflictError(conflicts);
       }
 
-      // 2) Ghi qua RPC save_members nếu đã chạy migration mục 2.
+      // Chỉ ghi qua giao dịch V1.1. Không hạ cấp sang upsert trực tiếp.
       const rpcRows = rows.map((m) => {
         const { version: _v, updated_at: _u, ...rest } = stripToDbMember(m, ctxFor(m));
         return { ...rest, expected_version: expectedVersions.get(m.id) ?? null };
       });
-      const { data: rpcData, error: rpcError } = await supabase.rpc('save_members', {
-        rows: rpcRows,
+      const {error} = await supabase.rpc('commit_family_v12', {
+        changes: rpcRows,
+        removals: deleteIds.map(id => ({id, expected_version:expectedVersions.get(id)})),
+        context_data: deletionContext ? changeContextColumns(deletionContext) : {},
       });
-      if (!rpcError) {
-        const results = Array.isArray(rpcData) ? rpcData : [];
-        const failedRows = results.filter((r: any) => r && r.ok === false);
-        const ruleFailed = failedRows.filter((r: any) => r.reason === 'data_rule');
-        if (ruleFailed.length > 0) {
-          // Mục 3: máy chủ chặn R1/R2/R3/R7 — báo đúng quy tắc + lý do.
-          const detail = ruleFailed
-            .map((r: any) => `[${r.rule}] ${r.id}: ${r.message ?? 'vi phạm quy tắc dữ liệu'}`)
-            .join('; ');
-          throw new Error(`Máy chủ chặn lưu vì quy tắc dữ liệu: ${detail}`);
-        }
-        const failed = failedRows.map((r: any) => String(r.id));
-        if (failed.length > 0) {
-          // Đua ghi giữa bước kiểm tra và RPC: các dòng còn lại đã ghi xong.
-          throw new VersionConflictError(failed);
-        }
-        return result;
-      }
-      const rpcMissing =
-        rpcError.code === 'PGRST202' ||
-        /save_members/.test(rpcError.message) &&
-          /could not find|does not exist|schema cache|function/i.test(rpcError.message);
-      if (!rpcMissing) {
-        showToast(`Lỗi lưu Supabase: ${rpcError.message}`, 'error');
-        throw rpcError;
-      }
-
-      if (rows.some(m => m.vai_tro === 'con_re' || membersRef.current.some(f => f.id === m.id_bo && f.vai_tro === 'con_re'))) {
-        throw new Error('Thiếu hàm lưu V1.1. Không ghi trực tiếp quan hệ nhánh ngoại.');
-      }
-      // 3) Chưa có RPC: upsert như cũ (đã kiểm tra version ở bước 1),
-      //    version ghi = version đã đọc + 1 (người mới = 1).
-      const bumped = rows.map((m) => ({
-        ...m,
-        version: (expectedVersions.get(m.id) ?? 0) + 1,
-      }));
-      return upsertMemberRowsToSupabase(bumped, ctx);
-    },
-    [showToast, upsertMemberRowsToSupabase],
-  );
-
-  // Xóa hàng members kèm ngữ cảnh: cập nhật 5 cột last_* ngay trước khi xóa
-  // để trigger DELETE chép đúng ai/nguồn/xác nhận từ dòng cũ. Chưa có cột
-  // ngữ cảnh thì bỏ qua bước cập nhật và xóa như cũ.
-  const deleteMembersWithContext = useCallback(
-    async (ids: string[], ctx: ChangeContext) => {
-      if (!supabase || ids.length === 0) return;
-      const { error: ctxError } = await supabase
-        .from('members')
-        .update(changeContextColumns(ctx))
-        .in('id', ids);
-      if (ctxError && !isMissingChangeContextColumnError(ctxError)) {
-        // Không chặn việc xóa vì lỗi ghi ngữ cảnh; trigger vẫn ghi dòng '*'
-        // với ngữ cảnh cũ/mặc định 'delete'.
-        console.warn('Không ghi được ngữ cảnh trước khi xóa:', ctxError.message);
-      }
-      const { error } = await supabase.from('members').delete().in('id', ids);
-      if (error) {
-        showToast(`Lỗi xóa trên Supabase: ${error.message}`, 'error');
-        throw error;
-      }
+      if (!error) return result;
+      if (error.code === 'PGRST202' || error.code === '42501')
+        throw new Error('Không thể ghi. Hãy tải lại phiên bản mới và kiểm tra quyền Admin.');
+      if (error.code === '40001') throw new VersionConflictError(ids);
+      if (error.code === 'P0001' && error.details?.includes('version_conflict'))
+        throw new VersionConflictError(ids);
+      throw new Error(error.message);
     },
     [showToast],
   );
+
+  const deleteMembersWithContext = useCallback(
+    async (ids: string[], ctx: ChangeContext) => {
+      if (!supabase || ids.length === 0) return;
+      await saveRowsVersionChecked([], ctx, new Map(ids.map(id =>
+        [id, membersRef.current.find(m => m.id === id)?.version ?? null] as const)), ids, ctx);
+    },
+    [saveRowsVersionChecked],
+  );
+
 
   /** Dựng ngữ cảnh mặc định từ "Bạn là ai" + thông tin caller cung cấp. */
   const buildContext = useCallback(
@@ -855,6 +801,9 @@ export function useGenealogyStore() {
    */
   const withSpouseNoteSync = useCallback(
     (updatedRows: Member[], replaceAll = false): Member[] => {
+      // Tên luôn hoa hoàn toàn; kể cả chỉ khác hoa/thường vẫn đồng bộ ghi
+      // chú phối ngẫu về tên hoa.
+      updatedRows = updatedRows.map((m) => applyHoTenUpper(m));
       const currentById = new Map(members.map((m) => [m.id, m]));
       const result = new Map(updatedRows.map((m) => [m.id, m]));
       const allKnown = new Map([...currentById, ...result]);
@@ -966,8 +915,7 @@ export function useGenealogyStore() {
       // Lệnh 016 + Auth 004: RLS chỉ Admin ghi trực tiếp bảng members nên
       // Thành viên xác nhận qua RPC confirm_member (security definer, chỉ
       // đổi 3 cột xac_nhan + version/updated_at + ngữ cảnh nhật ký, kiểm
-      // vai trò member/admin; gỡ 'chua' chỉ Admin). Chưa có RPC (schema cũ)
-      // thì fallback UPDATE trực tiếp ở dưới (Admin vẫn ghi được).
+      // vai trò member/admin; gỡ 'chua' chỉ Admin).
       const { data: rpcData, error: rpcError } = await supabase.rpc('confirm_member', {
         p_id: memberId,
         p_xac_nhan: next,
@@ -992,84 +940,8 @@ export function useGenealogyStore() {
         showToast('Dữ liệu vừa đổi trên máy khác — hãy tải lại trang rồi thử lại.', 'error');
         return false;
       }
-      const rpcMissing =
-        rpcError.code === 'PGRST202' ||
-        rpcError.code === '42883' ||
-        /confirm_member/.test(rpcError.message ?? '');
-      if (rpcMissing && role !== 'admin') {
-        // Schema cũ chưa có RPC: Thành viên ghi thẳng bị RLS chặn (0 dòng),
-        // báo đúng việc cần làm thay vì "dữ liệu vừa đổi trên máy khác".
-        showToast('Cần chạy lại supabase/schema.sql để bật nút Xác nhận.', 'error');
-        return false;
-      }
-      if (!rpcMissing && role !== 'admin') {
-        if (isMissingConfirmationError(rpcError)) {
-          setConfirmationAvailable(false);
-          showToast(XAC_NHAN_NOT_ACTIVATED_MSG, 'info');
-          return false;
-        }
-        showToast(`Không ghi được trạng thái xác nhận: ${rpcError.message}`, 'error');
-        return false;
-      }
-      // Fallback UPDATE trực tiếp (chưa chạy RPC mới, hoặc Admin).
-      const ctx = buildContext({
-        source: 'xac_nhan',
-        changedBy: opts.changedBy,
-        confirmedBy: opts.confirmedBy,
-      });
-      const { data, error } = await supabase
-        .from('members')
-        .update({
-          xac_nhan: next,
-          xac_nhan_boi: boi,
-          xac_nhan_luc: luc,
-          version: (member.version || 1) + 1,
-          updated_at: new Date().toISOString(),
-          ...changeContextColumns(ctx),
-        })
-        .eq('id', memberId)
-        .eq('version', member.version || 1)
-        .select('id, version');
-      if (error) {
-        if (isMissingConfirmationError(error)) {
-          setConfirmationAvailable(false);
-          showToast(XAC_NHAN_NOT_ACTIVATED_MSG, 'info');
-          return false;
-        }
-        if (isMissingChangeContextColumnError(error)) {
-          // Chưa có cột ngữ cảnh (mục 1 chưa chạy): ghi không kèm ngữ cảnh.
-          const retry = await supabase
-            .from('members')
-            .update({
-              xac_nhan: next,
-              xac_nhan_boi: boi,
-              xac_nhan_luc: luc,
-              version: (member.version || 1) + 1,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', memberId)
-            .eq('version', member.version || 1)
-            .select('id, version');
-          if (!retry.error && retry.data && retry.data.length > 0) {
-            applyLocal((member.version || 1) + 1);
-            return true;
-          }
-        }
-        showToast(`Không ghi được trạng thái xác nhận: ${error.message}`, 'error');
-        return false;
-      }
-      if (!data || data.length === 0) {
-        // Lệch version: đọc bản mới rồi thử lại một lần với trạng thái tính lại.
-        if (!opts.retryFresh) {
-          const fresh = await fetchFreshMembers();
-          membersRef.current = fresh;
-          return writeConfirmationState(memberId, next, { ...opts, retryFresh: true });
-        }
-        showToast('Dữ liệu vừa đổi trên máy khác — hãy tải lại trang rồi thử lại.', 'error');
-        return false;
-      }
-      applyLocal((member.version || 1) + 1);
-      return true;
+      showToast('Không ghi được xác nhận. Tải lại trang và kiểm tra phiên bản máy chủ.', 'error');
+      return false;
     },
     [buildContext, fetchFreshMembers, persistLocal, role, showToast],
   );
@@ -1250,10 +1122,9 @@ export function useGenealogyStore() {
           confirmedBy: `[Xuất bản cuối] ${item.hoTen} chưa xác nhận — lý do Admin ghi: ${item.reason.trim()}`,
           batchId,
         });
-        const { error } = await supabase
-          .from('members')
-          .update(changeContextColumns(ctx))
-          .eq('id', item.memberId);
+        const { error } = await supabase.rpc('record_export_v12', {
+          person_id: item.memberId, context_data: changeContextColumns(ctx),
+        });
         if (!error) logged += 1;
         else console.warn('Không ghi được lý do xuất bản cuối:', error.message);
       }
@@ -1289,58 +1160,48 @@ export function useGenealogyStore() {
       ctx?: ChangeContext | ((m: Member) => ChangeContext),
       expectedVersions?: Map<string, number | null>,
     ): Promise<MemberWriteResult> => {
+      // Khóa liên động giỗ → đã mất + tên viết hoa: áp cho mọi đường ghi
+      // qua đây (đề xuất được duyệt, Admin sửa, bảng Excel, nhập CSV/JSON).
+      // Ảnh chụp trước khi ghi: ghi lỗi (không phải lệch version) thì trả màn hình về.
+      const snapshotBefore = membersRef.current;
+      const prevAll = replaceAll ? [] : membersRef.current;
+      const prevById = new Map(prevAll.map((m) => [m.id, m]));
+
       // Lệnh 016: sửa thông tin người đã xác nhận (tích xanh) -> tự bỏ
       // tích, lý do "đã sửa sau xác nhận" (xac_nhan_boi + nhật ký). Chỉ
       // đổi thu_tu/version thì giữ tích. replaceAll (nạp/nhập toàn bộ)
-      // giữ nguyên trạng thái trong dữ liệu nhập.
-      if (!replaceAll) {
-        const prevById = new Map(membersRef.current.map((m) => [m.id, m]));
-        const untickedIds = new Set<string>();
-        const untickAt = new Date().toISOString();
-        updatedRows = updatedRows.map((row) => {
-          const unticked = untickIfEditedAfterConfirm(prevById.get(row.id), row, untickAt);
-          if (!unticked) return row;
-          untickedIds.add(row.id);
-          return unticked;
-        });
-        if (untickedIds.size > 0) {
-          const baseCtx = ctx;
-          ctx = (m: Member): ChangeContext => {
-            const base =
-              typeof baseCtx === 'function'
-                ? baseCtx(m)
-                : (baseCtx ?? buildContext({ source: 'admin_direct' }));
-            if (!untickedIds.has(m.id)) return base;
-            const reason = `Bỏ tích xanh: ${LY_DO_SUA_SAU_XAC_NHAN}`;
-            return { ...base, confirmedBy: base.confirmedBy ? `${base.confirmedBy} — ${reason}` : reason };
-          };
-        }
-      }
-      const updatedMap = new Map(updatedRows.map((m) => [m.id, m]));
-      // Bản trước khi ghi của các hàng sắp đổi: ghi lỗi thì trả màn hình về.
-      const beforeById = new Map(
-        membersRef.current.filter((m) => updatedMap.has(m.id)).map((m) => [m.id, m]),
-      );
-      let nextAll: Member[] = [];
-
-      setMembers((prev) => {
-        if (replaceAll) {
-          nextAll = updatedRows;
-        } else {
-          const existingIds = new Set(prev.map((m) => m.id));
-          nextAll = prev.map((m) => updatedMap.get(m.id) ?? m);
-          for (const m of updatedRows) {
-            if (!existingIds.has(m.id)) nextAll.push(m);
-          }
-        }
-        return nextAll;
+      // giữ nguyên trạng thái trong dữ liệu nhập (prevById rỗng).
+      const untickedIds = new Set<string>();
+      const untickAt = new Date().toISOString();
+      updatedRows = updatedRows.map((row) => {
+        const unticked = untickIfEditedAfterConfirm(prevById.get(row.id), row, untickAt);
+        if (!unticked) return row;
+        untickedIds.add(row.id);
+        return unticked;
       });
+      if (untickedIds.size > 0) {
+        const baseCtx = ctx;
+        ctx = (m: Member): ChangeContext => {
+          const base =
+            typeof baseCtx === 'function'
+              ? baseCtx(m)
+              : (baseCtx ?? buildContext({ source: 'admin_direct' }));
+          if (!untickedIds.has(m.id)) return base;
+          const reason = `Bỏ tích xanh: ${LY_DO_SUA_SAU_XAC_NHAN}`;
+          return { ...base, confirmedBy: base.confirmedBy ? `${base.confirmedBy} — ${reason}` : reason };
+        };
+      }
+      const updatedById = new Map(updatedRows.map(row => [row.id, row]));
+      const nextAll = [
+        ...prevAll.map(row => updatedById.get(row.id) ?? row),
+        ...updatedRows.filter(row => !prevById.has(row.id)),
+      ];
 
       if (isSupabaseConfigured && supabase) {
         try {
-          const writeResult = expectedVersions
-            ? await saveRowsVersionChecked(updatedRows, ctx, expectedVersions)
-            : await upsertMemberRowsToSupabase(updatedRows, ctx);
+          if (!expectedVersions) throw new Error('Không cho phép ghi thiếu phiên bản.');
+          const writeResult = await saveRowsVersionChecked(updatedRows, ctx, expectedVersions);
+          await fetchFreshMembers();
           setSupabaseNeedsSeed(false);
           return writeResult;
         } catch (err) {
@@ -1352,64 +1213,70 @@ export function useGenealogyStore() {
           } else if (!replaceAll) {
             // Lỗi khác (không có quyền, mất mạng...): bỏ phần cập nhật lạc
             // quan, đưa các hàng vừa đổi về như trước rồi đọc lại máy chủ.
-            setMembers((prev) =>
-              prev
-                  .filter((m) => beforeById.has(m.id) || !updatedMap.has(m.id))
-                  .map((m) => beforeById.get(m.id) ?? m),
-            );
+            membersRef.current = snapshotBefore;
+            setMembers(snapshotBefore);
             await fetchFreshMembers().catch(() => undefined);
           }
           throw err;
         }
       }
+      setMembers(nextAll);
       persistLocal(nextAll);
       return { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
     },
-    [buildContext, fetchFreshMembers, persistLocal, saveRowsVersionChecked, showToast, upsertMemberRowsToSupabase]
+    [buildContext, fetchFreshMembers, persistLocal, saveRowsVersionChecked, showToast]
   );
 
   // Nạp dữ liệu mẫu kèm theo lên Supabase từ giao diện Admin
   const seedBundledCsvToSupabase = useCallback(async () => {
-    await upsertMembersBatch(
-      bundledMembers,
-      true,
-      buildContext({ source: 'import_csv', confirmedBy: 'CSV gốc đóng gói trong app' }),
-    );
-    showToast(`Đã nạp thành công ${bundledMembers.length} thành viên lên Supabase!`, 'success');
-  }, [buildContext, bundledMembers, showToast, upsertMembersBatch]);
+    throw new Error('Không cho phép nạp dữ liệu mẫu vào Supabase.');
+  }, []);
 
   // Lệnh 004: đăng nhập thật qua Supabase Auth, email ẩn theo vai trò
   // (lệnh 021: email lấy từ VITE_ADMIN_EMAIL / VITE_MEMBER_EMAIL).
+  // Lệnh 037: không truyền asAdmin = một nút ĐĂNG NHẬP: thử email Thành viên
+  // rồi email Admin, mật khẩu khớp tài khoản nào thì vào với quyền đó.
+  // Lần thử sai không làm mất phiên đang có. asAdmin = true: chỉ thử Admin.
   const loginWithPassword = useCallback(
-    async (password: string, asAdmin = false): Promise<UserRole | null> => {
+    async (password: string, asAdmin?: boolean): Promise<UserRole | null> => {
       if (!supabase) return null;
-      const email = loginEmailFor(asAdmin);
-      if (!email) {
+      const pw = password.trim();
+      if (!pw) return null;
+      const attempts = loginAttemptsFor(asAdmin);
+      const missing = missingLoginEmailVars(asAdmin);
+      if (attempts.length === 0) {
         showToast(
-          `Chưa cấu hình ${missingLoginEmailVar(asAdmin)} (email tài khoản ${asAdmin ? 'Admin' : 'Thành viên'}) trong biến môi trường. Xem README bước 5.`,
+          `Chưa cấu hình ${missing.join(', ')} (email tài khoản đăng nhập) trong biến môi trường. Xem README bước 5.`,
           'error',
         );
         return null;
       }
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password: password.trim(),
-      });
-      if (error || !data.user) return null;
-      const r = data.user.app_metadata?.role;
-      const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
-      if (!role || (asAdmin && role !== 'admin')) {
-        await supabase.auth.signOut();
-        return null;
+      for (const attempt of attempts) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: attempt.email,
+          password: pw,
+        });
+        if (error || !data.user) continue;
+        const r = data.user.app_metadata?.role;
+        const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
+        if (!role || (attempt.asAdmin && role !== 'admin')) {
+          await supabase.auth.signOut();
+          return null;
+        }
+        setRole(role);
+        showToast(
+          role === 'admin'
+            ? 'Đã đăng nhập quyền Quản trị viên (Admin).'
+            : 'Đã đăng nhập quyền Thành viên dòng họ.',
+          'success',
+        );
+        return role;
       }
-      setRole(role);
-      showToast(
-        role === 'admin'
-          ? 'Đã đăng nhập quyền Quản trị viên (Admin).'
-          : 'Đã đăng nhập quyền Thành viên dòng họ.',
-        'success',
-      );
-      return role;
+      if (missing.length > 0) {
+        // Sai mật khẩu và còn thiếu biến email: báo để người cài biết.
+        console.warn(`Gia phả: chưa đặt ${missing.join(', ')}, chỉ thử được tài khoản còn lại.`);
+      }
+      return null;
     },
     [setRole, showToast],
   );
@@ -1425,9 +1292,23 @@ export function useGenealogyStore() {
     [role],
   );
 
-  /** Admin đã đăng nhập thì đủ quyền; không so mật khẩu nữa (lệnh 004). */
-  const verifyAdminPassword = useCallback(
-    (_password?: string): boolean => role === 'admin',
+  /**
+   * Lệnh 024: kiểm thật mật khẩu Admin (vd bước "Thay toàn bộ"). Trước đây ô
+   * này chỉ xem đã đăng nhập Admin chưa, gõ gì cũng qua. Giờ đăng nhập lại
+   * bằng đúng email Admin đang dùng; sai thì phiên hiện tại giữ nguyên.
+   */
+  const checkAdminPassword = useCallback(
+    async (password?: string): Promise<boolean> => {
+      if (role !== 'admin' || !supabase) return false;
+      const pw = (password ?? '').trim();
+      if (!pw) return false;
+      const { data: userData } = await supabase.auth.getUser();
+      const email = userData.user?.email;
+      if (!email) return false;
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: pw });
+      if (error || !data.user) return false;
+      return data.user.app_metadata?.role === 'admin';
+    },
     [role],
   );
 
@@ -1473,15 +1354,48 @@ export function useGenealogyStore() {
     [persistLocal, showToast],
   );
 
-  // Admin: đổi mật khẩu tài khoản Admin qua Supabase Auth (lệnh 004).
-  const updatePasswords = useCallback(
-    async (newAdminPass: string) => {
+  // Lệnh 024: Admin đổi mật khẩu Admin hoặc Thành viên ngay trong app.
+  // Máy chủ /api/doi-mat-khau kiểm phiên Admin, kiểm mật khẩu Admin hiện tại
+  // bằng đăng nhập lại thật trên Supabase Auth, rồi đổi bằng khóa service role
+  // (khóa này chỉ nằm trên máy chủ, không có trong trình duyệt).
+  const changePassword = useCallback(
+    async (target: DoiMatKhauTarget, currentAdminPassword: string, newPassword: string) => {
       if (role !== 'admin' || !supabase) throw new Error('Chỉ Admin đã đăng nhập mới đổi được mật khẩu.');
-      const pass = newAdminPass.trim();
-      if (pass.length < 6) throw new Error('Mật khẩu mới tối thiểu 6 ký tự.');
-      const { error } = await supabase.auth.updateUser({ password: pass });
-      if (error) throw new Error(`Không đổi được mật khẩu: ${error.message}`);
-      showToast('Đã đổi mật khẩu Admin thành công!', 'success');
+      if (!currentAdminPassword.trim()) throw new Error('Chưa nhập mật khẩu Admin hiện tại.');
+      const problem = newPasswordProblem(target, newPassword, currentAdminPassword);
+      if (problem) throw new Error(problem);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Phiên đăng nhập đã hết hạn. Hãy đăng nhập Admin lại.');
+      let res: Response;
+      try {
+        res = await fetch('/api/doi-mat-khau', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({ target, currentAdminPassword, newPassword }),
+        });
+      } catch {
+        throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+      }
+      const isJson = (res.headers.get('content-type') || '').includes('application/json');
+      // 404/405, hoặc máy chủ trả trang web thay vì JSON (chạy thử bằng
+      // `npm run dev`, hay máy chủ không phải Vercel): chưa có /api/doi-mat-khau.
+      if (res.status === 404 || res.status === 405 || !isJson) {
+        throw new Error(
+          'Máy chủ chưa có chức năng đổi mật khẩu (cần triển khai bản mới lên Vercel). Tạm thời đổi trong Supabase Dashboard.',
+        );
+      }
+      let body: { ok?: boolean; error?: string } = {};
+      try {
+        body = await res.json();
+      } catch {
+        /* phản hồi không phải JSON */
+      }
+      if (!res.ok || !body.ok) throw new Error(body.error || `Không đổi được mật khẩu (mã ${res.status}).`);
+      showToast(
+        target === 'admin' ? 'Đã đổi mật khẩu Admin.' : 'Đã đổi mật khẩu Thành viên. Nhớ báo mật khẩu mới cho bà con.',
+        'success',
+      );
     },
     [role, showToast],
   );
@@ -1528,6 +1442,22 @@ export function useGenealogyStore() {
         throw new Error('Chưa có trường thông tin nào thay đổi so với dữ liệu hiện tại.');
       }
 
+      // Họ tên trong đề xuất luôn viết hoa hoàn toàn.
+      const normalizedChanges = params.changes.ho_ten
+        ? {
+            ...params.changes,
+            ho_ten: {
+              old:
+                params.changes.ho_ten.old == null
+                  ? params.changes.ho_ten.old
+                  : normalizeHoTen(params.changes.ho_ten.old),
+              new:
+                params.changes.ho_ten.new == null
+                  ? params.changes.ho_ten.new
+                  : normalizeHoTen(params.changes.ho_ten.new),
+            },
+          }
+        : params.changes;
       const ts = Date.now();
       const req: PendingRequest = {
         req_id: `REQ_${ts}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
@@ -1537,7 +1467,7 @@ export function useGenealogyStore() {
         type: params.type,
         note: params.note.trim(),
         by: params.by.trim(),
-        changes: params.changes,
+        changes: normalizedChanges,
         status: 'PENDING',
         created_at: new Date(ts).toISOString(),
       };
@@ -1641,6 +1571,9 @@ export function useGenealogyStore() {
           ghi_chu: '',
           chua_xac_minh: false,
           id_me: '',
+          biet_danh: '',
+          noi_an_tang: '',
+          link_ban_do: '',
           version: 1,
         };
         for (const col of CSV_COLUMNS) {
@@ -1938,20 +1871,17 @@ export function useGenealogyStore() {
       pushUndo(`Xóa thẻ ${target.ho_ten}`, members);
 
       const next = members.filter((m) => m.id !== memberId);
-      setMembers(next);
-
       if (isSupabaseConfigured && supabase) {
-        await deleteMembersWithContext(
-          [memberId],
-          buildContext({
-            source: 'delete',
-            confirmedBy: ctxPartial?.confirmedBy,
-            changedBy: ctxPartial?.changedBy,
-          }),
-        );
+        const deleteCtx = buildContext({
+          source: 'delete',
+          confirmedBy: ctxPartial?.confirmedBy,
+          changedBy: ctxPartial?.changedBy,
+        });
+        await deleteMembersWithContext([memberId], deleteCtx);
       } else {
         persistLocal(next);
       }
+      setMembers(next);
       showToast(`Đã xóa thẻ ${target.ho_ten}. Có thể bấm Hoàn tác nếu nhầm.`, 'info');
     },
     [buildContext, deleteMembersWithContext, members, persistLocal, pushUndo, showToast]
@@ -1961,7 +1891,7 @@ export function useGenealogyStore() {
   const undoLastAction = useCallback(async () => {
     if (undoStack.length === 0) return;
     const [latest, ...rest] = undoStack;
-    setUndoStack(rest);
+
 
     const prevMap = new Map(latest.previousMembers.map((m) => [m.id, m]));
     const currMap = new Map(members.map((m) => [m.id, m]));
@@ -1981,28 +1911,28 @@ export function useGenealogyStore() {
       if (!prevMap.has(cm.id)) addedIds.push(cm.id);
     }
 
-    setMembers(latest.previousMembers);
+
 
     if (isSupabaseConfigured && supabase) {
       const undoCtx = buildContext({
         source: 'undo',
         confirmedBy: `Hoàn tác: ${latest.label}`,
       });
-      if (toUpsert.length > 0) {
+      if (toUpsert.length || addedIds.length) {
         const undoExpected = new Map<string, number | null>(
           toUpsert.map((row) => {
             const cur = currMap.get(row.id);
             return [row.id, cur ? cur.version : null];
           }),
         );
-        await saveRowsVersionChecked(toUpsert, undoCtx, undoExpected);
-      }
-      if (addedIds.length > 0) {
-        await deleteMembersWithContext(addedIds, undoCtx);
+        for (const id of addedIds) undoExpected.set(id,currMap.get(id)?.version ?? null);
+        await saveRowsVersionChecked(toUpsert, undoCtx, undoExpected, addedIds, undoCtx);
       }
     } else {
       persistLocal(latest.previousMembers);
     }
+    setUndoStack(rest);
+    setMembers(latest.previousMembers);
 
     showToast(`↩ Đã hoàn tác: ${latest.label}`, 'info');
   }, [buildContext, deleteMembersWithContext, members, persistLocal, saveRowsVersionChecked, showToast, undoStack]);
@@ -2232,12 +2162,7 @@ export function useGenealogyStore() {
 
       if (isSupabaseConfigured && supabase) {
         try {
-          if (plan.rowsToWrite.length > 0) {
-            await saveRowsVersionChecked(plan.rowsToWrite, ctxFor, plan.expectedVersions);
-          }
-          if (plan.deleteIds.length > 0) {
-            await deleteMembersWithContext(plan.deleteIds, ctx);
-          }
+          await saveRowsVersionChecked(plan.rowsToWrite, ctxFor, plan.expectedVersions, plan.deleteIds, ctx);
         } catch (err) {
           if (err instanceof VersionConflictError) {
             await fetchFreshMembers();
@@ -2343,6 +2268,10 @@ export function useGenealogyStore() {
   const uploadAvatar = useCallback(
     async (memberId: string, file: File) => {
       const sb = requireMediaTables();
+      // Lệnh 031: ảnh đại diện đang chờ Admin duyệt xóa thì chưa đổi được.
+      if (media.some((x) => x.member_id === memberId && x.kind === 'avatar' && isChoXoa(x))) {
+        throw new Error(CHO_XOA_THONG_BAO);
+      }
       const blob = await compressImage(file, 1024);
       const url = await uploadMediaFile(memberId, 'avatar', blob);
       if (role === 'member') {
@@ -2363,12 +2292,27 @@ export function useGenealogyStore() {
         });
         if (rpcError) {
           await deleteMediaFile(url);
-          throw new Error(`Không lưu được ảnh đại diện: ${rpcError.message}`);
+          throw new Error(
+            /cho duyet xoa/i.test(rpcError.message) ? CHO_XOA_THONG_BAO : `Không lưu được ảnh đại diện: ${rpcError.message}`,
+          );
         }
         const signedAvatar = await signedMediaUrl(url);
+        // Lệnh 031: lấy đúng mã ảnh trên máy chủ (để bấm xóa ngay sau khi tải vẫn đúng ảnh).
+        const { data: realRow } = await sb
+          .from('member_media')
+          .select('*')
+          .eq('member_id', memberId)
+          .eq('kind', 'avatar')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
         setMedia((prev) => [
           ...prev.filter((x) => !(x.member_id === memberId && x.kind === 'avatar')),
-          normalizeMediaRow({ id: `avatar-${memberId}-${Date.now()}`, member_id: memberId, kind: 'avatar', url: signedAvatar, caption: '', created_at: new Date().toISOString() }),
+          normalizeMediaRow(
+            realRow
+              ? { ...realRow, url: signedAvatar }
+              : { id: `avatar-${memberId}-${Date.now()}`, member_id: memberId, kind: 'avatar', url: signedAvatar, caption: '', created_at: new Date().toISOString() },
+          ),
         ]);
         showToast('Đã cập nhật ảnh đại diện.', 'success');
         return;
@@ -2431,10 +2375,106 @@ export function useGenealogyStore() {
         added.push(normalizeMediaRow(data));
       }
       const resolvedAdded = await resolveMediaUrls(added);
-      setMedia((prev) => [...prev, ...resolvedAdded]);
+      setMedia((prev) => upsertMediaById(prev, resolvedAdded)); // lệnh 027: không trùng với realtime
       showToast(`Đã thêm ${added.length} ảnh tư liệu.`, 'success');
     },
     [requireMediaTables, showToast],
+  );
+
+  /**
+   * Lệnh 013: thêm ảnh vị trí mộ (Thành viên + Admin) qua RPC add_grave_photo:
+   * bắt buộc tên người tải, tối đa 2 ảnh/người (Ảnh mộ, Ảnh bia mộ — lệnh 024), ghi lịch sử. Gỡ ảnh: Admin
+   * dùng deleteMedia như ảnh tư liệu.
+   */
+  const addGravePhoto = useCallback(
+    async (memberId: string, file: File, caption: string, replace?: MemberMedia) => {
+      const sb = requireMediaTables();
+      if (role !== 'admin' && role !== 'member') throw new Error('Cần đăng nhập để thêm ảnh mộ.');
+      // Lệnh 024: 2 ô có nhãn (Ảnh mộ, Ảnh bia mộ); caption chính là nhãn ô.
+      const slot = slotFromCaption(caption);
+      if (!slot) throw new Error('Chọn ô "Ảnh mộ" hoặc "Ảnh bia mộ" để thêm ảnh.');
+      const graveRows = media.filter((x) => x.member_id === memberId && x.kind === 'mo');
+      // Lệnh 028: "Thay ảnh". Admin: ảnh cũ bị gỡ sau khi ảnh mới lưu xong.
+      // Lệnh 031: thay ảnh không cần duyệt. Thành viên thay qua RPC thay_anh_mo:
+      // ảnh cũ ra khỏi ô ngay (file cũ vẫn giữ trong kho, có ghi lịch sử).
+      // Ảnh đang chờ Admin duyệt xóa thì không thêm/thay vào ô đó.
+      if (replace && isChoXoa(replace)) throw new Error(CHO_XOA_THONG_BAO);
+      const slotProblem = graveSlotProblem(graveRows, slot, Boolean(replace));
+      if (slotProblem) throw new Error(slotProblem);
+      caption = graveSlotLabel(slot);
+      let ten = editorName.trim();
+      if (!ten) {
+        ten = (window.prompt('Bạn là ai? Nhập họ tên người tải ảnh mộ:') ?? '').trim();
+        if (!ten) throw new Error('Phải điền tên người tải ảnh.');
+        setEditorName(ten);
+      }
+      const blob = await compressGravePhoto(file);
+      const url = await uploadMediaFile(memberId, 'mo', blob);
+      // Lệnh 031: Thành viên thay ảnh = 1 lệnh trên máy chủ (gỡ ảnh cũ khỏi ô + lưu ảnh mới).
+      if (replace) {
+        const { data: thayId, error: thayErr } = await sb.rpc('thay_anh_mo', {
+          p_member_id: memberId,
+          p_old_id: replace.id,
+          p_url: url,
+          p_caption: caption.trim(),
+          p_ten_nguoi_tai: ten,
+        });
+        if (!thayErr) {
+          const signedThay = await signedMediaUrl(url);
+          setMedia((prev) => upsertMediaById(prev.filter((x) => x.id !== replace.id), [
+            normalizeMediaRow({
+              id: String(thayId ?? `mo-${memberId}-${Date.now()}`),
+              member_id: memberId,
+              kind: 'mo',
+              url: signedThay,
+              caption: caption.trim(),
+              created_at: new Date().toISOString(),
+            }),
+          ]));
+          showToast('Đã thay ảnh mộ.', 'success');
+          return;
+        }
+        if (/cho duyet xoa/i.test(thayErr.message)) {
+          await deleteMediaFile(url);
+          throw new Error(CHO_XOA_THONG_BAO);
+        }
+        await deleteMediaFile(url);
+        throw new Error(`Không thay được ảnh mộ: ${thayErr.message}`);
+      }
+      const { data: newId, error: rpcError } = await sb.rpc('add_grave_photo', {
+        p_member_id: memberId,
+        p_url: url,
+        p_caption: caption.trim(),
+        p_ten_nguoi_tai: ten,
+      });
+      if (rpcError) {
+        await deleteMediaFile(url);
+        const missing = /add_grave_photo|schema cache|could not find/i.test(rpcError.message);
+        throw new Error(
+          missing
+            ? 'Ảnh mộ chưa kích hoạt — Admin cần chạy supabase/v1.2-upstream-integration.sql trên Supabase.'
+            : /Toi da 3/.test(rpcError.message)
+              ? replace
+                ? 'Còn ảnh cũ chưa gỡ nên chưa thay được. Kiểm tra ảnh đang chờ duyệt trong mục Mộ phần.'
+                : 'Mỗi người tối đa 2 ảnh mộ (Ảnh mộ và Ảnh bia mộ).'
+              : `Không lưu được ảnh mộ: ${rpcError.message}`,
+        );
+      }
+      const signed = await signedMediaUrl(url);
+      // Lệnh 027: thêm theo id, realtime có thể đã thêm đúng ảnh này rồi.
+      setMedia((prev) => upsertMediaById(prev, [
+        normalizeMediaRow({
+          id: String(newId ?? `mo-${memberId}-${Date.now()}`),
+          member_id: memberId,
+          kind: 'mo',
+          url: signed,
+          caption: caption.trim(),
+          created_at: new Date().toISOString(),
+        }),
+      ]));
+      showToast('Đã thêm ảnh mộ.', 'success');
+    },
+    [editorName, media, requireMediaTables, role, setEditorName, showToast],
   );
 
   /** Admin: sửa chú thích 1 ảnh. */
@@ -2460,6 +2500,73 @@ export function useGenealogyStore() {
       setMedia((prev) => prev.filter((x) => x.id !== item.id));
       await deleteMediaFile(item.url);
       showToast('Đã xóa ảnh.', 'info');
+    },
+    [requireMediaTables, showToast],
+  );
+
+  /**
+   * Lệnh 031: nút xóa ở góc ảnh mộ / ảnh bia mộ / ảnh đại diện.
+   * Admin: xóa ngay. Thành viên: gửi đề xuất xóa (RPC de_xuat_xoa_anh), ảnh vẫn
+   * hiện kèm dòng "Chờ Admin duyệt xóa"; trong lúc chờ không thay/tải vào ô đó.
+   */
+  const xoaAnh = useCallback(
+    async (item: MemberMedia) => {
+      const sb = requireMediaTables();
+      if (role === 'admin') {
+        const { error } = await sb.from('member_media').delete().eq('id', item.id);
+        if (error) throw new Error(`Không xóa được ảnh: ${error.message}`);
+        setMedia((prev) => prev.filter((x) => x.id !== item.id));
+        await deleteMediaFile(item.url);
+        showToast('Đã xóa ảnh.', 'info');
+        return;
+      }
+      if (role !== 'member') throw new Error('Cần đăng nhập để xóa ảnh.');
+      if (isChoXoa(item)) throw new Error('Ảnh này đã gửi đề xuất xóa, đang chờ Admin duyệt.');
+      let ten = editorName.trim();
+      if (!ten) {
+        ten = (window.prompt('Bạn là ai? Nhập họ tên người đề xuất xóa ảnh:') ?? '').trim();
+        if (!ten) throw new Error('Phải điền tên người đề xuất xóa ảnh.');
+        setEditorName(ten);
+      }
+      const { error } = await sb.rpc('de_xuat_xoa_anh', { p_media_id: item.id, p_ten_nguoi_de_xuat: ten });
+      if (error) {
+        throw new Error(
+          /de_xuat_xoa_anh|schema cache|could not find/i.test(error.message)
+            ? 'Xóa ảnh chưa kích hoạt — Admin cần chạy supabase/v1.2-upstream-integration.sql trên Supabase.'
+            : `Không gửi được đề xuất xóa ảnh: ${error.message}`,
+        );
+      }
+      const luc = new Date().toISOString();
+      setMedia((prev) => prev.map((x) => (x.id === item.id ? { ...x, xoa_de_xuat_boi: ten, xoa_de_xuat_luc: luc } : x)));
+      showToast('Đã gửi đề xuất xóa ảnh. Admin duyệt xong ô sẽ trống để tải ảnh mới.', 'success');
+    },
+    [editorName, requireMediaTables, role, setEditorName, showToast],
+  );
+
+  /** Lệnh 031 (Admin): duyệt đề xuất xóa ảnh = xóa ảnh khỏi bảng và kho. */
+  const duyetXoaAnh = useCallback(
+    async (item: MemberMedia) => {
+      const sb = requireMediaTables();
+      const { error } = await sb.from('member_media').delete().eq('id', item.id);
+      if (error) throw new Error(`Không xóa được ảnh: ${error.message}`);
+      setMedia((prev) => prev.filter((x) => x.id !== item.id));
+      await deleteMediaFile(item.url);
+      showToast('Đã duyệt xóa ảnh. Ô ảnh đã trống để tải ảnh mới.', 'success');
+    },
+    [requireMediaTables, showToast],
+  );
+
+  /** Lệnh 031 (Admin): không đồng ý xóa — giữ ảnh, bỏ dòng chờ xóa. */
+  const giuAnh = useCallback(
+    async (item: MemberMedia) => {
+      const sb = requireMediaTables();
+      const { error } = await sb
+        .from('member_media')
+        .update({ xoa_de_xuat_boi: '', xoa_de_xuat_luc: null })
+        .eq('id', item.id);
+      if (error) throw new Error(`Không bỏ được đề xuất xóa: ${error.message}`);
+      setMedia((prev) => prev.map((x) => (x.id === item.id ? { ...x, xoa_de_xuat_boi: '', xoa_de_xuat_luc: '' } : x)));
+      showToast('Đã giữ ảnh.', 'info');
     },
     [requireMediaTables, showToast],
   );
@@ -2556,9 +2663,9 @@ export function useGenealogyStore() {
     showToast,
     loginWithPassword,
     verifyAdminForEditTab,
-    verifyAdminPassword,
+    checkAdminPassword,
     logout,
-    updatePasswords,
+    changePassword,
     updateReminderSettings,
     // Bản Nâng cấp
     media,
@@ -2569,6 +2676,10 @@ export function useGenealogyStore() {
     uploadAvatar,
     removeAvatar,
     addPhotos,
+    addGravePhoto,
+    xoaAnh,
+    duyetXoaAnh,
+    giuAnh,
     updateMediaCaption,
     deleteMedia,
     saveStory,

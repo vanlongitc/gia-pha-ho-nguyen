@@ -2,12 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// Preview must opt in with a dedicated test database. Never inherit shared credentials.
-if (process.env.VERCEL_ENV === 'preview' &&
-    (!process.env.PREVIEW_TEST_SUPABASE_URL ||
-     process.env.PREVIEW_TEST_SUPABASE_URL !== process.env.VITE_SUPABASE_URL)) {
-  throw new Error('Preview requires an isolated test database.');
-}
+import { verifyPreview } from './scripts/preview-safety.mjs';
+
+verifyPreview(process.env);
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

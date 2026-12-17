@@ -1,6 +1,7 @@
+import { duongToIds } from '../src/utils/duongTo';
 import assert from 'node:assert/strict';
 import { CSV_COLUMNS, type Member } from '../src/types/genealogy';
-import { parseMembersCsv,serializeMembersCsv,parseBackupJson,serializeBackupJson } from '../src/utils/csv';
+import { parseCSVToMembers,parseMembersCsv,serializeMembersCsv,parseBackupJson,serializeBackupJson } from '../src/utils/csv';
 import { getFamilyRelations,buildLunarAnniversaryCalendar } from '../src/utils/genealogyRules';
 import { buildOrgTreeLayout } from '../src/utils/treeLayout';
 import { buildPosterTree } from '../src/utils/posterLayout';
@@ -9,7 +10,7 @@ import { maternalIds,relativeDraft } from '../src/utils/relations';
 import { checkDataRules,blockingIssues } from '../src/utils/dataRules.mjs';
 
 const make = (id:string,doi:number,role:Member['vai_tro'],id_bo='',id_me='',id_chong='') => ({
-  ...Object.fromEntries(CSV_COLUMNS.map(k => [k,''])),id,doi,ho_ten:id,vai_tro:role,id_bo,id_me,id_chong,
+  ...Object.fromEntries(CSV_COLUMNS.map(k => [k,''])),id,doi,ho_ten:id.toUpperCase(),vai_tro:role,id_bo,id_me,id_chong,
   thu_tu:1,gioi_tinh:role==='con_gai'?'Nu':'Nam',trang_thai:'con_song',chua_xac_minh:false,
 } as Member);
 const root=make('A',1,'xuat_dinh');
@@ -41,12 +42,16 @@ assert.equal(kin(legacy,husband).aCallsB,'Chưa rõ');
 assert.equal(kin(family[5],husband).aCallsB,'Ông ngoại');
 assert.equal(kin(root,husband).aCallsB,'Con rể');
 assert.equal(buildLunarAnniversaryCalendar(family).byMonth[3].length,1);
-const cards=buildOrgTreeLayout(family,new Set()).cards;
+const layout=buildOrgTreeLayout(family,new Set());
+const cards=layout.cards;
+assert.deepEqual(duongToIds(layout.cardById,'D'),['A','B','D']);
+assert.deepEqual(duongToIds(layout.cardById,'H'),['A','B']);
+assert.ok([1,2,3,4].every(doi=>family.some(member=>member.doi===doi && member.trang_thai==='con_song')));
 assert.equal(cards.length,family.length-1);
 assert.equal(cards.find(c=>c.member.id==='B')?.wives[0].id,'H');
 assert.equal(buildPosterTree(family).childrenOf.get('B')?.length,2);
 assert.equal(buildPosterTree(family).roots.length,1);
-assert.equal(CSV_COLUMNS.length,23);
+assert.equal(CSV_COLUMNS.length,26);
 assert.deepEqual(parseBackupJson(serializeBackupJson(family,[])).members,family);
 assert.deepEqual(parseMembersCsv(serializeMembersCsv(family)).map(m=>[m.id,m.vai_tro,m.id_bo,m.id_me,m.id_chong]),
  family.map(m=>[m.id,m.vai_tro,m.id_bo,m.id_me,m.id_chong]));
@@ -59,3 +64,9 @@ assert.equal(draft(child,'sibling').doi,3);
 assert.equal(draft(child,'add_child').doi,4);
 assert.equal(JSON.stringify(old),snapshot);
 console.log('V1.1 — gia đình giả lập 15 đời đạt');
+
+const csv=serializeMembersCsv(family);
+assert.equal(parseCSVToMembers(csv+'\n'+csv.split('\n')[1]).members.length,0);
+assert.equal(parseCSVToMembers(csv.replace('con_re','unknown_role')).members.length,0);
+assert.throws(()=>parseBackupJson(serializeBackupJson([...family,root],[])));
+assert.throws(()=>parseBackupJson('{"members":[]}'));
