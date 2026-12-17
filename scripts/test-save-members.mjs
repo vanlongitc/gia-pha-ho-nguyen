@@ -1,10 +1,8 @@
+import { auth, version } from './test-schema-parts.mjs';
 // Test migration mục 2 (RPC save_members khóa version + bảng exports)
 // trên Postgres cục bộ bằng PGlite — KHÔNG đụng Supabase thật.
 // Chạy: npm i -D @electric-sql/pglite && node scripts/test-save-members.mjs
 // (hoặc trỏ PGLITE_MODULE tới bản PGlite cài ở nơi khác)
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 
 let PGlite;
 try {
@@ -16,16 +14,14 @@ try {
   ({ PGlite } = await import(process.env.PGLITE_MODULE));
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const migration = readFileSync(
-  join(here, '../supabase/migration-2026-12-12-so-sanh-khoa-version.sql'), 'utf8');
-
+const migration = version;
 const db = new PGlite();
 
 // Dựng tối thiểu như Supabase: 2 role anon/authenticated, members đủ cột
 // (23 cột dữ liệu + 5 cột ngữ cảnh + version + updated_at), member_changes
 // tối thiểu (không cần trigger cho test này).
 await db.exec(`
+  ${auth}
   create role anon;
   create role authenticated;
   create table public.members (
@@ -181,7 +177,7 @@ check('đợt nhiều người: thứ tự + độc lập từng người',
   res.map(r => `${r.id}:${r.ok}`).join(',') === 'D6_002:true,D6_001:false,D6_001:true' &&
   res[2].new_version === 3, JSON.stringify(res));
 
-// (f) exports: insert + select được; anon gọi được RPC và chỉ insert/select exports
+// (f) exports: insert + select được; anon không được gọi RPC hoặc đọc exports
 await db.query(
   `insert into public.exports (file_name, people_count, changes_count, exported_by)
    values ('gia-pha-2026-12-12.csv', 48, 12, 'Admin Mẫu')`);
@@ -193,14 +189,12 @@ check('(f) insert/select exports được, đủ cột + mặc định',
 
 await db.exec('set role anon');
 try {
-  res = await save([person({ id: 'D6_003', ho_ten: 'MẪU VĂN C' })]);
-  check('anon gọi được RPC save_members (security definer)',
-    res[0].ok === true && res[0].new_version === 1, JSON.stringify(res));
-  await db.query(
-    `insert into public.exports (file_name, people_count, changes_count, exported_by)
-     values ('xuat-boi-anon.csv', 382, 0, 'anon')`);
-  const { rows: anonExps } = await db.query('select count(*)::int as n from public.exports');
-  check('anon insert + select exports được', anonExps[0].n === 2);
+  let denied = false;
+  try { await save([person({id:'D6_003'})]); } catch (err) { denied = err.code === '42501'; }
+  check('Anonymous không được gọi save_members', denied);
+  let exportDenied = false;
+  try { await db.query('select * from public.exports'); } catch (err) { exportDenied = err.code === '42501'; }
+  check('Anonymous không đọc được exports', exportDenied);
   let updateBlocked = false;
   try {
     await db.query(`update public.exports set file_name = 'sua-len'`);

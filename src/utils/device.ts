@@ -19,4 +19,4 @@ export function isMobileOrIOS(
 }
 
 export const MOBILE_EXPORT_WARNING =
-  'Bạn đang dùng điện thoại hoặc máy tính bảng. Ảnh khổ 120×240 rất lớn, trình duyệt di động (nhất là iPhone/iPad) có thể xuất ra ảnh trắng hoặc thiếu nét mà không báo lỗi. Hãy mở app trên máy tính để xuất ảnh mang đi in.';
+  'Ảnh JPEG nét cao 9600×4800px, dung lượng khoảng 10MB. Máy yếu không vẽ nổi khổ đầy đủ sẽ tự hạ xuống 7200×3600px để vẫn tải được.';

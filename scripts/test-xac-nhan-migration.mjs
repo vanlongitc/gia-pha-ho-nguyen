@@ -1,10 +1,8 @@
+import { auth, audit, version, confirmation, extended } from './test-schema-parts.mjs';
 // Test migration mục 4 (xác nhận cả họ) trên Postgres cục bộ bằng PGlite
 // — KHÔNG đụng Supabase thật. Chạy theo đúng thứ tự kích hoạt:
 // mục 1 nhật ký -> mục 2+3 so sánh/khóa version -> mục 4 xác nhận (2 lần).
 // Chạy: node scripts/test-xac-nhan-migration.mjs
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 
 let PGlite;
 try {
@@ -16,11 +14,10 @@ try {
   ({ PGlite } = await import(process.env.PGLITE_MODULE));
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const read = (name) => readFileSync(join(here, '../supabase', name), 'utf8');
 
 const db = new PGlite();
 await db.exec(`
+  ${auth}
   create role anon;
   create role authenticated;
   create publication supabase_realtime;
@@ -57,10 +54,12 @@ await db.exec(`
   update public.members set id_bo = 'D1_001' where id = 'D2_001';
 `);
 
-await db.exec(read('migration-2026-12-12-nhat-ky-sua.sql'));
-await db.exec(read('migration-2026-12-12-so-sanh-khoa-version.sql'));
-await db.exec(read('migration-2026-12-12-xac-nhan.sql'));
-await db.exec(read('migration-2026-12-12-xac-nhan.sql'));
+await db.exec(audit);
+await db.exec(version);
+await db.exec(confirmation);
+await db.exec(confirmation);
+await db.exec(extended);
+await db.exec(extended);
 console.log('✅ migration mục 1 -> 2+3 -> 4 (chạy mục 4 hai lần) không lỗi');
 
 let failed = 0;

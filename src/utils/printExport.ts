@@ -1,5 +1,6 @@
+import { inLaw, branchParent } from './relations.ts';
 import { Member } from '../types/genealogy';
-import { layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions } from './posterLayout';
+import { layoutPoster, measurePoster, posterChosenOptions, POSTER_MM, KHUNG_IN_CO_SAN_CHU, type PosterLayoutOptions } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
 import { drawPoster } from './posterDraw';
 import { layoutRowPoster, measureRowPoster, type RowLayoutOptions } from './posterRowLayout';
@@ -86,7 +87,7 @@ function roleColors(vaiTro: Member['vai_tro']) {
       bgTop: '#f0f9ff',
     };
   }
-  if (vaiTro === 'vo_dau') {
+  if (vaiTro === 'vo_dau' || vaiTro === 'con_re') {
     return {
       border: '#292524',
       topBar: '#292524',
@@ -126,12 +127,13 @@ export function filterMembersForScope(members: Member[], scope: PrintScope): Mem
   // Theo chi: tổ nhánh + toàn bộ con cháu của tổ (đi theo bố/mẹ) + vợ của họ.
   const rootId = scope.branchRootId;
   if (!rootId) return members;
+  const index = new Map(members.map(m => [m.id,m]));
   const kidsByFather = new Map<string, Member[]>();
   for (const m of members) {
     if (!m.id_bo) continue;
-    const list = kidsByFather.get(m.id_bo) ?? [];
+    const list = kidsByFather.get(branchParent(m,index)) ?? [];
     list.push(m);
-    kidsByFather.set(m.id_bo, list);
+    kidsByFather.set(branchParent(m,index), list);
   }
   const keep = new Set<string>([rootId]);
   const walk = (id: string) => {
@@ -144,7 +146,7 @@ export function filterMembersForScope(members: Member[], scope: PrintScope): Mem
   };
   walk(rootId);
   return members.filter(
-    (m) => keep.has(m.id) || (m.vai_tro === 'vo_dau' && m.id_chong && keep.has(m.id_chong)),
+    (m) => keep.has(m.id) || (inLaw(m) && m.id_chong && keep.has(m.id_chong)),
   );
 }
 
@@ -607,7 +609,7 @@ function drawFamilyCard(
   ctx.textAlign = 'left';
   // Ngày giỗ không hiện trên thanh tiêu đề — chuẩn hóa pill "Giỗ X" bên phải
   // dòng tên như dòng vợ (anh dặn 11/12).
-  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'vo_dau' ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}`;
+  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'con_re' ? 'Chồng/Rể' : inLaw(m) ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}`;
   const headerAvail = hw - 16 * k;
   ctx.fillText(truncateTo(ctx, headerText, headerAvail), hx + 8 * k, hy + hh / 2);
   ctx.textAlign = 'left';
@@ -703,8 +705,8 @@ function drawFamilyCard(
     ctx.fillStyle = COLORS.wifeName;
     ctx.textBaseline = 'top';
     // Tên vợ 1 dòng, chữ tự thu nhỏ (TÊN KHÔNG XUỐNG DÒNG).
-    fitNameFont(ctx, normalizeHoTen(wife.ho_ten), wifeNameMaxW, 11, k);
-    ctx.fillText(normalizeHoTen(wife.ho_ten), x + padX + wifeAvatarSpace, wifeNameTop + 1 * k);
+    fitNameFont(ctx, normalizeHoTen((wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten), wifeNameMaxW, 11, k);
+    ctx.fillText(normalizeHoTen((wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten), x + padX + wifeAvatarSpace, wifeNameTop + 1 * k);
     if (wGio) {
       drawGioPill(ctx, wGio, x + w - padX - wGioW, wifeNameTop, k, false);
     }
@@ -764,7 +766,7 @@ export function printFileName(scope: PrintScope, members: Member[]): string {
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
     d.getDate(),
   ).padStart(2, '0')}`;
-  return `gia-pha-mau-${label}-${ymd}.png`;
+  return `gia-pha-mau-${label}-${ymd}.jpg`;
 }
 
 /**
@@ -1003,18 +1005,36 @@ export async function renderPrintCanvas(
   };
 }
 
-export function downloadCanvasPng(canvas: HTMLCanvasElement, fileName: string) {
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }, 'image/png');
+// Anh Hán 16/12/2026: JPEG in phải nét đẹp tầm 10MB (bản 0,92/4800px
+// trên điện thoại chữ mờ). Khổ đầy đủ 9600×4800 + chất lượng 0,98.
+export const PRINT_JPEG_QUALITY = 0.98;
+export const PRINT_EXPORT_WIDTH = 9600;
+export const PRINT_EXPORT_FALLBACK_WIDTH = 7200;
+
+export async function canvasToJpegBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, 'image/jpeg', PRINT_JPEG_QUALITY);
+  });
+  if (!blob || blob.size === 0) throw new Error('Trình duyệt không tạo được file JPEG, hãy thử lại.');
+  return blob;
+}
+
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Điện thoại tải chậm hơn máy tính: giữ URL đủ lâu để trình duyệt nhận file.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export async function downloadCanvasJpeg(canvas: HTMLCanvasElement, fileName: string): Promise<number> {
+  const blob = await canvasToJpegBlob(canvas);
+  downloadBlob(blob, fileName);
+  return blob.size;
 }
 
 // --- Bản in khổ lớn 120×240 (lệnh CL 011 lần 3) ---------------------------
@@ -1030,22 +1050,17 @@ export interface PosterOptions {
   ten_ho?: string; cau_doi_trai?: string; cau_doi_phai?: string;
 }
 
-/** Chọn phương án xếp vừa đầu tiên theo thứ tự mục 5.3; không vừa thì ném lỗi rõ số liệu. */
+/** Chọn phương án xếp: ô ngang, chữ đời 1–4 to lên (posterChosenOptions). */
 export function choosePosterOptions(members: Member[]): PosterLayoutOptions {
-  const m = measurePoster(members);
-  const row = m.alternatives.find((a) => a.key === m.chosenKey);
-  if (!row) {
+  const chosen = posterChosenOptions(members);
+  if (!chosen) {
+    const m = measurePoster(members);
     const detail = m.alternatives
       .map((a) => `${a.label}: cần ${a.needWcm.toFixed(1)}cm/${a.haveWcm.toFixed(1)}cm`)
       .join('; ');
     throw new Error(`Phả đồ không vừa khổ 120×240 ở cỡ chữ tối thiểu (${detail}).`);
   }
-  return {
-    font: row.font,
-    foldDoi: row.foldDoi,
-    lineGapMm: row.foldDoi ? 20 : undefined,
-    stretch: true,
-  };
+  return chosen;
 }
 
 /** Dòng thông tin phương án in cho hộp thoại (không in lên tranh, CL lần 3 mục 3). */
@@ -1054,8 +1069,20 @@ export function posterPlanInfo(members: Member[]): string {
   const row = m.alternatives.find((a) => a.key === m.chosenKey);
   const cm = (v: number) => v.toFixed(1).replace('.', ',');
   if (!row) return 'Xuất phả đồ trực quan • Chữ: không có phương án vừa khổ 120×240 ở cỡ chữ tối thiểu';
-  const family = POSTER_FONTS[row.font].family;
-  return `Xuất phả đồ trực quan • Chữ: ${family} • cây rộng ${cm(row.needWcm)}/${cm(row.haveWcm)} cm • cao dư ${cm(row.spareHcm)} cm`;
+  const chosen = posterChosenOptions(members);
+  const family = POSTER_FONTS[chosen?.font ?? row.font].family;
+  const early = chosen?.earlyTextScale && chosen.earlyTextScale > 1
+    ? ` • ô ngang, chữ đời 1–4 ×${String(chosen.earlyTextScale).replace('.', ',')}` : '';
+  return `Xuất phả đồ trực quan • Chữ: ${family}${early} • cây rộng ${cm(row.needWcm)}/${cm(row.haveWcm)} cm • cao dư ${cm(row.spareHcm)} cm`;
+}
+
+/**
+ * Lệnh 032: VITE_KHUNG_IN_CO_SAN_CHU=1 khi public/images/print-frame.webp đã có
+ * sẵn chữ cuộn thư và câu đối (khung Gemini của bản họ Nguyễn Ô Cách). Khi đó
+ * app không vẽ tiêu đề và câu đối đè lên. Mặc định (trống) app tự vẽ như 017.
+ */
+function khungInCoSanChu(): boolean {
+  return KHUNG_IN_CO_SAN_CHU;
 }
 
 export async function renderPosterCanvas(members: Member[], opts?: PosterOptions) {
@@ -1100,7 +1127,7 @@ export async function renderPosterCanvas(members: Member[], opts?: PosterOptions
   });
   if (frameImg) ctx.drawImage(frameImg, 0, 0, POSTER_MM.w, POSTER_MM.h);
 
-  drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts);
+  drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), { ...opts, khungCoSanChu: khungInCoSanChu() });
   return { canvas, label: 'Khổ lớn 120×240 (xếp theo cành, lệnh 011)' };
 }
 
@@ -1166,6 +1193,6 @@ export async function renderHardPrintCanvas(members: Member[], opts?: PosterOpti
     img.src = '/images/print-frame.webp';
   });
   if (frameImg) ctx.drawImage(frameImg, 0, 0, POSTER_MM.w, POSTER_MM.h);
-  drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts);
+  drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), { ...opts, khungCoSanChu: khungInCoSanChu() });
   return { canvas, label: 'Xuất bản in gia phả (hàng ngang, khổ 120×240)' };
 }

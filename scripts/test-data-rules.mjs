@@ -1,4 +1,4 @@
-// Test mục 3: quy tắc R1–R8 trên CSV chuẩn 12/12 + ca chặn R3/R5a.
+// Kiểm tra CSV mẫu, ca chặn R3 và cảnh báo tuổi R5b.
 // Chạy: node scripts/test-data-rules.mjs [đường dẫn CSV]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +50,7 @@ console.log('CSV:', csvPath);
 console.log('Counts:', counts, 'Stats:', stats);
 assert(members.length === 44, 'seed mẫu 44 người');
 assert(counts.R1 === 0 && counts.R2 === 0 && counts.R3 === 0, 'R1/R2/R3 = 0');
-assert(counts.R5a === 0 && counts.R7 === 0, 'R5a/R7 = 0');
+assert(counts.R7 === 0, 'R7 = 0');
 assert(counts.R4 === 0, `R4 = 0 (thực tế ${counts.R4})`);
 assert(counts.R5b === 0, `R5b = 0 (thực tế ${counts.R5b})`);
 const r5bIds = issues.filter((i) => i.rule === 'R5b').map((i) => i.memberId).sort();
@@ -64,13 +64,30 @@ const wrongDoi = members.map((m) => (m.id === child.id ? { ...m, doi: m.doi + 1 
 const r3 = newBlockingIssues(members, wrongDoi, { nowYear: 2026 });
 assert(r3.some((i) => i.rule === 'R3' && i.memberId === child.id), `Sửa đời ${child.id} sai -> chặn R3`);
 
-// Ca chặn: đời 3 còn sống -> R5a.
+// Đời 3 còn sống ở đúng ngưỡng 100 tuổi không bị chặn hoặc cảnh báo.
 const gen3 = members.find((m) => m.doi === 3);
 const aliveGen3 = members.map((m) =>
-  m.id === gen3.id ? { ...m, trang_thai: 'con_song', ngay_mat: '' } : m,
+  m.id === gen3.id ? { ...m, trang_thai: 'con_song', nam_sinh: '1926', ngay_mat: '' } : m,
 );
-const r5a = newBlockingIssues(members, aliveGen3, { nowYear: 2026 });
-assert(r5a.some((i) => i.rule === 'R5a' && i.memberId === gen3.id), `Đời 3 ${gen3.id} còn sống -> chặn R5a`);
+assert(newBlockingIssues(members, aliveGen3, { nowYear: 2026 }).length === 0,
+  'Đời 3 còn sống không tạo lỗi chặn');
+assert(checkDataRules(aliveGen3, { nowYear: 2026 }).counts.R5b === 0,
+  'Đúng 100 tuổi không phát cảnh báo R5b');
+
+const aliveOver100 = aliveGen3.map((m) =>
+  m.id === gen3.id ? { ...m, nam_sinh: '1925' } : m,
+);
+const ageIssues = checkDataRules(aliveOver100, { nowYear: 2026 }).issues;
+assert(ageIssues.some((i) => i.rule === 'R5b' && i.level === 'warn' && i.memberId === gen3.id),
+  'Đời 3 còn sống trên 100 tuổi phát cảnh báo R5b');
+
+// Đời 4 cũng không bị cảnh báo chỉ vì số đời.
+const gen4 = members.find((m) => m.doi === 4);
+const aliveGen4 = members.map((m) =>
+  m.id === gen4.id ? { ...m, trang_thai: 'con_song', nam_sinh: '1930', ngay_mat: '' } : m,
+);
+assert(checkDataRules(aliveGen4, { nowYear: 2026 }).counts.R5b === 0,
+  'Đời 4 còn sống dưới 100 tuổi không phát cảnh báo R5b');
 
 // Bỏ qua có lý do: tiền tố máy chủ nhận diện.
 assert(

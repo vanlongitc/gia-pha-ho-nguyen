@@ -1,7 +1,7 @@
 {
   "name": "gia-pha-tree",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Ứng dụng gia phả dòng tộc (bản chia sẻ, dữ liệu mẫu)",
   "scripts": {
@@ -9,23 +9,32 @@
     "validate": "node scripts/validate-csv.mjs",
     "build": "node scripts/validate-csv.mjs && tsc -b && vite build",
     "test": "node scripts/run-tests.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "eslint src api",
+    "kiem": "npm run build && npm test",
+    "test:db": "node scripts/test-save-members.mjs && node scripts/test-xac-nhan-migration.mjs && node scripts/test-gan-me-thanh-vien.mjs && node scripts/test-write-gate.mjs && node scripts/test-v12-db.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "read-excel-file": "^9.3.28"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/vite": "^4.0.9",
     "@types/node": "^22.13.5",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
     "dotenv": "^16.4.7",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "5.2.0",
     "tailwindcss": "^4.0.9",
     "typescript": "~5.7.2",
-    "vite": "^6.2.0"
+    "typescript-eslint": "8.76.0",
+    "vite": "^6.2.0",
+    "write-excel-file": "^4.1.17"
   }
 }

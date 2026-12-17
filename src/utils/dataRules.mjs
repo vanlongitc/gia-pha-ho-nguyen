@@ -13,7 +13,7 @@
 
 export const DATA_RULES = [
   { code: 'R1', level: 'block', label: 'Không trùng id' },
-  { code: 'R2', level: 'block', label: 'Bố/chồng/mẹ đã nối tới người có thật, đúng vai trò' },
+  { code: 'R2', level: 'block', label: 'Cha mẹ và vợ chồng đã nối tới người có thật, đúng vai trò' },
   { code: 'R3', level: 'block', label: 'Đời con = đời bố/mẹ + 1; đời vợ = đời chồng' },
   { code: 'R4', level: 'warn', label: 'Bố có từ 2 vợ thì con phải gán mẹ (chặn xuất bản cuối)' },
   { code: 'R5b', level: 'warn', label: 'Còn sống trên 100 tuổi - cần xác nhận' },
@@ -141,14 +141,19 @@ export function checkDataRules(members, opts = {}) {
     const doi = num(m.doi);
 
     // --- R2 + R3: quan hệ bố/chồng/mẹ ---
-    if (m.vai_tro === 'vo_dau') {
+    if (m.vai_tro === 'con_re') {
+      const wife = byId.get(m.id_chong);
+      if (wife?.vai_tro !== 'con_gai' || m.gioi_tinh !== 'Nam' || m.id_bo || m.id_me)
+        push('R2', m, 'Con rể phải là nam và nối với hồ sơ vợ trong họ.');
+      else if (num(wife.doi) !== doi) push('R3',m,'Vợ chồng phải cùng đời.');
+    } else if (m.vai_tro === 'vo_dau') {
       if (!m.id_chong) {
         push('R2', m, 'Vợ/con dâu chưa gắn id_chong.');
       } else {
         const husband = byId.get(m.id_chong);
         if (!husband) push('R2', m, 'Người thân đã nối không tồn tại.');
         else if (husband.vai_tro !== 'xuat_dinh')
-          push('R2', m, `Chồng ${husband.ho_ten} (${husband.id}) không phải xuat_dinh.`);
+          push('R2', m, `Chồng ${husband.ho_ten} (${husband.id}) không phải suất đinh.`);
         else if (num(husband.doi) !== doi)
           push('R3', m, `Đời vợ (${doi}) lệch đời chồng ${husband.ho_ten} (${num(husband.doi)}).`);
         // R9: ghi chú "vợ của X" phải khớp tên chồng theo id_chong
@@ -171,8 +176,9 @@ export function checkDataRules(members, opts = {}) {
       } else {
         const father = byId.get(m.id_bo);
         if (!father) push('R2', m, 'Người thân đã nối không tồn tại.');
+        else if (father.vai_tro === 'con_re' && (!m.id_me || m.id_me !== father.id_chong)) push('R2',m,'Mẹ phải khớp với vợ của bố.');
         else if (father.vai_tro === 'vo_dau')
-          push('R2', m, `Bố ${father.ho_ten} (${father.id}) là vo_dau, sai vai trò.`);
+          push('R2', m, `Bố ${father.ho_ten} (${father.id}) là con dâu, sai vai trò.`);
         // father con_gai = nối theo mẹ (ngoại lệ nối theo mẹ): hợp lệ, không báo.
         else if (num(father.doi) !== doi - 1)
           push(
@@ -200,11 +206,11 @@ export function checkDataRules(members, opts = {}) {
             memberName: m.ho_ten,
             message: `Mẹ ${mother.ho_ten} không phải vợ của bố — kiểm tra lại gán mẹ.`,
           });
-      } else if (mother.vai_tro === 'con_gai' && m.id_bo === mother.id) {
+      } else if (mother.vai_tro === 'con_gai' && (m.id_bo === mother.id || byId.get(m.id_bo)?.id_chong === mother.id)) {
         if (num(mother.doi) !== doi - 1)
           push('R3', m, `Đời con (${doi}) ≠ đời mẹ ${mother.ho_ten} + 1 (chuẩn Đời ${num(mother.doi) + 1}).`);
       } else {
-        push('R2', m, `Mẹ ${mother.ho_ten} (${mother.id}) phải là vo_dau hoặc mẹ con_gai nối theo mẹ.`);
+        push('R2', m, `Mẹ ${mother.ho_ten} (${mother.id}) phải là con dâu hoặc con gái nối theo mẹ.`);
       }
     }
 

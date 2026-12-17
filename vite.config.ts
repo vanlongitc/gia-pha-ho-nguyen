@@ -2,6 +2,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+import { verifyPreview } from './scripts/preview-safety.mjs';
+
+verifyPreview(process.env);
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {

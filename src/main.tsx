@@ -6,7 +6,11 @@ import './index.css';
 // Register PWA Service Worker for installability on iOS / Android / Windows / Mac
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
+    const controlled = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (controlled && window.confirm('Đã có phiên bản mới. Tải lại trang trước khi lưu thay đổi?')) location.reload();
+    });
+    navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'}).catch((err) => {
       console.warn('SW registration skipped:', err);
     });
   });
