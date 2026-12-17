@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   FolderTree,
   GitBranch,
@@ -160,6 +162,8 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   );
 
   const [transform, setTransform] = useState({ x: 40, y: 30, scale: 1 });
+  const [zoomControlsOpen, setZoomControlsOpen] = useState(false);
+  const zoomToggleRef = useRef<HTMLButtonElement>(null);
   // Lệnh 023: cỡ chữ tên đo bằng phông thật; khi Be Vietnam Pro tải xong (iPhone
   // thường chậm hơn) thì tính lại để tên vừa khung, không bị dấu tích đè.
   const [fontEpoch, setFontEpoch] = useState(0);
@@ -803,46 +807,74 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
         </div>
       )}
 
-      {/* Bottom-Right Zoom / Pan Controls */}
+      {/* Collapsible bottom-right zoom / pan controls */}
       <div
         data-no-pan="true"
-        className="absolute bottom-3 right-3 z-10 flex flex-col sm:flex-row items-center gap-1 bg-white/95 backdrop-blur border border-stone-300 rounded-xl p-1 shadow-md"
+        className="absolute bottom-3 right-3 z-10 flex max-h-[calc(100%_-_1.5rem)] flex-col items-end gap-1.5"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && zoomControlsOpen) {
+            e.stopPropagation();
+            setZoomControlsOpen(false);
+            zoomToggleRef.current?.focus();
+          }
+        }}
       >
+        {zoomControlsOpen && (
+          <div
+            role="group"
+            aria-label="Điều khiển cây gia phả"
+            className="flex min-h-0 flex-col items-center gap-1 overflow-y-auto rounded-xl border border-stone-300 bg-white/95 p-1 shadow-md backdrop-blur"
+          >
+            <button
+              type="button"
+              onClick={() => zoomBy(1.18)}
+              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              title="Phóng to"
+              aria-label="Phóng to"
+            >
+              <ZoomIn className="w-6 h-6" />
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomBy(0.84)}
+              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              title="Thu nhỏ"
+              aria-label="Thu nhỏ"
+            >
+              <ZoomOut className="w-6 h-6" />
+            </button>
+            <div className="w-full h-px shrink-0 bg-stone-200" />
+            <button
+              type="button"
+              onClick={() => centerOnRoot()}
+              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              title="Về Cụ Tổ / Gốc nhánh"
+              aria-label="Về Cụ Tổ / Gốc nhánh"
+            >
+              <Crosshair className="w-6 h-6" />
+            </button>
+            <button
+              type="button"
+              onClick={fitEntireTree}
+              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              title="Thu vừa toàn khung hình"
+              aria-label="Thu vừa toàn khung hình"
+            >
+              <Maximize2 className="w-6 h-6" />
+            </button>
+          </div>
+        )}
         <button
+          ref={zoomToggleRef}
           type="button"
-          onClick={() => zoomBy(1.18)}
-          className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
-          title="Phóng to"
+          onClick={() => setZoomControlsOpen((open) => !open)}
+          aria-expanded={zoomControlsOpen}
+          aria-label={zoomControlsOpen ? 'Thu gọn công cụ xem cây' : 'Mở công cụ xem cây'}
+          title={zoomControlsOpen ? 'Thu gọn công cụ' : 'Mở công cụ'}
+          className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white/95 px-2.5 py-1.5 text-sm font-semibold text-stone-700 shadow-md backdrop-blur hover:bg-stone-100 cursor-pointer"
         >
-          <ZoomIn className="w-6 h-6" />
-        </button>
-        <span className="text-sm font-semibold text-stone-600 px-1 min-w-[52px] text-center">
-          {Math.round(transform.scale * 100)}%
-        </span>
-        <button
-          type="button"
-          onClick={() => zoomBy(0.84)}
-          className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
-          title="Thu nhỏ"
-        >
-          <ZoomOut className="w-6 h-6" />
-        </button>
-        <div className="w-full h-px sm:w-px sm:h-4 bg-stone-200" />
-        <button
-          type="button"
-          onClick={() => centerOnRoot()}
-          className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
-          title="Về Cụ Tổ / Gốc nhánh"
-        >
-          <Crosshair className="w-6 h-6" />
-        </button>
-        <button
-          type="button"
-          onClick={fitEntireTree}
-          className="zoom-btn rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
-          title="Thu vừa toàn khung hình"
-        >
-          <Maximize2 className="w-6 h-6" />
+          <span className="tabular-nums">{Math.round(transform.scale * 100)}%</span>
+          {zoomControlsOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
         </button>
       </div>
 
