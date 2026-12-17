@@ -5,8 +5,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Crosshair,
   FolderTree,
   GitBranch,
@@ -810,7 +810,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       {/* Collapsible bottom-right zoom / pan controls */}
       <div
         data-no-pan="true"
-        className="absolute bottom-3 right-3 z-10 flex max-h-[calc(100%_-_1.5rem)] flex-col items-end gap-1.5"
+        className="absolute bottom-3 right-3 z-10 flex max-w-[calc(100%_-_1.5rem)] items-center gap-1 rounded-xl border border-stone-300 bg-white/95 p-1 shadow-md backdrop-blur"
         onKeyDown={(e) => {
           if (e.key === 'Escape' && zoomControlsOpen) {
             e.stopPropagation();
@@ -823,12 +823,12 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           <div
             role="group"
             aria-label="Điều khiển cây gia phả"
-            className="flex min-h-0 flex-col items-center gap-1 overflow-y-auto rounded-xl border border-stone-300 bg-white/95 p-1 shadow-md backdrop-blur"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto"
           >
             <button
               type="button"
               onClick={() => zoomBy(1.18)}
-              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              className="w-11 h-11 shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
               title="Phóng to"
               aria-label="Phóng to"
             >
@@ -837,17 +837,17 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
             <button
               type="button"
               onClick={() => zoomBy(0.84)}
-              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              className="w-11 h-11 shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
               title="Thu nhỏ"
               aria-label="Thu nhỏ"
             >
               <ZoomOut className="w-6 h-6" />
             </button>
-            <div className="w-full h-px shrink-0 bg-stone-200" />
+            <div className="w-px h-5 shrink-0 bg-stone-200" />
             <button
               type="button"
               onClick={() => centerOnRoot()}
-              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              className="w-11 h-11 shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
               title="Về Cụ Tổ / Gốc nhánh"
               aria-label="Về Cụ Tổ / Gốc nhánh"
             >
@@ -856,7 +856,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
             <button
               type="button"
               onClick={fitEntireTree}
-              className="zoom-btn shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
+              className="w-11 h-11 shrink-0 rounded-lg hover:bg-stone-100 text-stone-700 cursor-pointer flex items-center justify-center"
               title="Thu vừa toàn khung hình"
               aria-label="Thu vừa toàn khung hình"
             >
@@ -871,10 +871,10 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           aria-expanded={zoomControlsOpen}
           aria-label={zoomControlsOpen ? 'Thu gọn công cụ xem cây' : 'Mở công cụ xem cây'}
           title={zoomControlsOpen ? 'Thu gọn công cụ' : 'Mở công cụ'}
-          className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white/95 px-2.5 py-1.5 text-sm font-semibold text-stone-700 shadow-md backdrop-blur hover:bg-stone-100 cursor-pointer"
+          className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
         >
           <span className="tabular-nums">{Math.round(transform.scale * 100)}%</span>
-          {zoomControlsOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          {zoomControlsOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
       </div>
 
