@@ -2,11 +2,11 @@ import { duongToIds } from '../src/utils/duongTo';
 import assert from 'node:assert/strict';
 import { CSV_COLUMNS, type Member } from '../src/types/genealogy';
 import { parseCSVToMembers,parseMembersCsv,serializeMembersCsv,parseBackupJson,serializeBackupJson } from '../src/utils/csv';
-import { normalizeHoTen, getFamilyRelations,buildLunarAnniversaryCalendar } from '../src/utils/genealogyRules';
+import { computeEldestSonIds, normalizeHoTen, getFamilyRelations,buildLunarAnniversaryCalendar } from '../src/utils/genealogyRules';
 import { buildOrgTreeLayout, familyCardHeight, CARD_HEADER_H, EDIT_ROW_H, WIFE_ROW_H } from '../src/utils/treeLayout';
 import { buildPosterTree } from '../src/utils/posterLayout';
 import { calculateVietnameseKinship } from '../src/utils/kinship';
-import { maternalIds,relativeDraft } from '../src/utils/relations';
+import { maternalIds,relativeDraft,displayRole,draftIsMaternal,roleLabel,DISPLAY_ROLES } from '../src/utils/relations';
 import { checkDataRules,blockingIssues } from '../src/utils/dataRules.mjs';
 
 const make = (id:string,doi:number,role:Member['vai_tro'],id_bo='',id_me='',id_chong='') => ({
@@ -92,3 +92,21 @@ assert.throws(()=>parseBackupJson('{"members":[]}'));
    }
  }
  console.log('Hotfix: hai chị em hai khung, con rể đúng vợ, không chồng khung, tên viết thường đạt');
+
+const outside = maternalIds(family);
+assert.equal(displayRole(root,outside),'xuat_dinh');
+assert.equal(displayRole(daughter,outside),'con_gai');
+assert.equal(displayRole(husband,outside),'con_re');
+assert.equal(displayRole(legacy,outside),'ngoai_nam');
+assert.equal(displayRole(child,outside),'ngoai_nu');
+assert.equal(displayRole(family.at(-1)!,outside),'ngoai_nu');
+assert.equal(roleLabel(legacy,outside),'Con trai nhánh ngoại');
+assert.ok(draftIsMaternal({id_bo:husband.id,id_me:daughter.id},family));
+assert.ok(draftIsMaternal({id_bo:daughter.id},family));
+assert.ok(draftIsMaternal({id_bo:legacy.id},family));
+assert.equal(draftIsMaternal({id_bo:root.id},family),false);
+assert.equal(computeEldestSonIds(family).eldestSonIds.has(legacy.id),false);
+assert.notEqual(DISPLAY_ROLES.con_re.color,DISPLAY_ROLES.vo_dau.color);
+assert.equal(DISPLAY_ROLES.ngoai_nam.color,DISPLAY_ROLES.ngoai_nu.color);
+assert.equal(JSON.stringify(old),snapshot);
+console.log('V1.3: tự nhận diện nhánh ngoại qua nhiều đời, suất đinh và màu phối ngẫu đạt');

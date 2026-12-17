@@ -1,4 +1,4 @@
-import { inLaw, branchParent } from './relations.ts';
+import { inLaw, branchParent, maternalIds, displayRole, DISPLAY_ROLES } from './relations.ts';
 // Vẽ phả đồ khổ lớn theo posterLayout (đơn vị mm). Dùng chung cho trình
 // duyệt (printExport.renderPosterCanvas) và script xuất PNG bằng Node
 // (@napi-rs/canvas) để hai đường vẽ giống hệt nhau. Lệnh CL 011 lần 3.
@@ -135,6 +135,7 @@ export function drawPoster(
 
   // Ô/khối: nền trắng ngà đặc, viền đỏ; chồng đỏ, vợ đen, con gái xanh dương.
   const byId = new Map(members.map((m) => [m.id, m]));
+  const maternal = maternalIds(members);
   for (const box of layout.boxes) {
     ctx.fillStyle = '#fffdf5';
     ctx.strokeStyle = '#b91c1c';
@@ -173,11 +174,9 @@ export function drawPoster(
         cursor += line.gapBeforeMm;
         const person = byId.get(line.memberId);
         const color =
-          line.kind === 'placeholder' || line.kind === 'martyr' ? '#e60000'
-          : line.kind === 'wife' || line.kind === 'note' ? '#1c1917'
-          : person?.vai_tro === 'con_gai' ? '#0000cc'
-          : line.kind === 'life' && person?.vai_tro === 'vo_dau' ? '#1c1917'
-          : '#e60000';
+          line.kind === 'placeholder' || line.kind === 'martyr' ? '#b91c1c'
+          : line.kind === 'note' ? '#44403c'
+          : person ? DISPLAY_ROLES[displayRole(person,maternal)].ink : '#b91c1c';
         mmFont(fontSpec.weight, line.fontMm);
         ctx.fillStyle = color;
         ctx.fillText(line.text, box.x + box.w / 2, cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12);

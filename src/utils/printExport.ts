@@ -1,4 +1,4 @@
-import { inLaw, branchParent } from './relations.ts';
+import { inLaw, branchParent, maternalIds, displayRole, DISPLAY_ROLES, type DisplayRole } from './relations.ts';
 import { Member } from '../types/genealogy';
 import { layoutPoster, measurePoster, posterChosenOptions, POSTER_MM, KHUNG_IN_CO_SAN_CHU, type PosterLayoutOptions } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
@@ -77,32 +77,9 @@ const COLORS = {
   },
 } as const;
 
-function roleColors(vaiTro: Member['vai_tro']) {
-  if (vaiTro === 'con_gai') {
-    return {
-      border: '#0369a1',
-      topBar: '#0369a1',
-      topBarText: COLORS.headerTextBlue,
-      nameText: '#082f49',
-      bgTop: '#f0f9ff',
-    };
-  }
-  if (vaiTro === 'vo_dau' || vaiTro === 'con_re') {
-    return {
-      border: '#292524',
-      topBar: '#292524',
-      topBarText: '#fafaf9',
-      nameText: '#1c1917',
-      bgTop: '#f5f5f4',
-    };
-  }
-  return {
-    border: '#b91c1c',
-    topBar: '#991b1b',
-    topBarText: COLORS.headerText,
-    nameText: '#450a0a',
-    bgTop: '#fef2f2',
-  };
+function roleColors(role: DisplayRole) {
+  const theme = DISPLAY_ROLES[role];
+  return {border:theme.color, topBar:theme.color, topBarText:'#ffffff', nameText:theme.ink, bgTop:theme.bg};
 }
 
 // --- Phạm vi in -------------------------------------------------------------
@@ -521,14 +498,15 @@ function drawFamilyCard(
   eldestSonIds: Set<string>,
   directGrandsonIds: Set<string>,
   bannerImg: HTMLImageElement | null,
-  avatarImages?: Map<string, HTMLImageElement | null>,
+  avatarImages: Map<string, HTMLImageElement | null> | undefined,
+  maternal: ReadonlySet<string>,
 ) {
   const m = card.member;
   const k = card.isFounder ? ROOT_SCALE : 1;
   // Con dâu chưa rõ chồng: ô gia đình đỏ như ô con trai, dòng đỏ
   // "- CHƯA RÕ CHỒNG" trên, con dâu đen dưới (chuẩn 15:23 13/12).
   const standalone = isStandaloneDaughterInLaw(m);
-  const theme = roleColors(standalone ? 'xuat_dinh' : m.vai_tro);
+  const theme = roleColors(displayRole(m,maternal));
   const x = card.x;
   const y = card.y;
   const w = card.width;
@@ -702,7 +680,7 @@ function drawFamilyCard(
     }
     const wifeNameTop = rowY + 2 * k;
     const wifeNameMaxW = innerW - wifeAvatarSpace - (wGioW > 0 ? wGioW + 4 * k : 0);
-    ctx.fillStyle = COLORS.wifeName;
+    ctx.fillStyle = DISPLAY_ROLES[displayRole(wife,maternal)].ink;
     ctx.textBaseline = 'top';
     // Tên vợ 1 dòng, chữ tự thu nhỏ (TÊN KHÔNG XUỐNG DÒNG).
     fitNameFont(ctx, normalizeHoTen((wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten), wifeNameMaxW, 11, k);
@@ -804,6 +782,7 @@ export async function renderPrintCanvas(
     scopeAvatarUrls.size > 0 ? new Set(scopeAvatarUrls.keys()) : undefined,
   );
   const { eldestSonIds, directGrandsonIds } = computeEldestSonIds(members);
+  const maternal = maternalIds(members);
   const label = getScopeLabel(scope, members);
   const peopleCount = filtered.length;
 
@@ -965,7 +944,7 @@ export async function renderPrintCanvas(
     ctx.globalAlpha = 1;
   }
   for (const card of layout.cards) {
-    drawFamilyCard(ctx, card, eldestSonIds, directGrandsonIds, bannerImg, avatarImages);
+    drawFamilyCard(ctx, card, eldestSonIds, directGrandsonIds, bannerImg, avatarImages, maternal);
   }
   ctx.restore();
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gia-pha-v12-shell-2';
+const CACHE_NAME = 'gia-pha-v12-shell-3';
 const APP_SHELL = [
   '/',
   '/index.html',

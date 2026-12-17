@@ -1,4 +1,4 @@
-import { inLaw, branchParent } from './relations.ts';
+import { inLaw, branchParent, maternalIds, displayRole, DISPLAY_ROLES } from './relations.ts';
 // Vẽ "Xuất bản in gia phả" hàng ngang (lệnh CL 012) theo posterRowLayout,
 // đơn vị mm. Dùng chung trình duyệt + script xuất PNG Node để giống hệt.
 // Cách vẽ ô/nhãn/chân trang như bản theo cành 011 (posterDraw), chỉ khác
@@ -47,6 +47,7 @@ export function drawRowPoster(
   // Ô: nền trắng ngà đặc, viền đỏ; chồng đỏ, vợ đen, con gái xanh dương.
   // Ô cùng hàng cao bằng nhau (layout đã cho h = chiều cao hàng).
   const byId = new Map(members.map((m) => [m.id, m]));
+  const maternal = maternalIds(members);
   for (const box of layout.boxes) {
     ctx.fillStyle = '#fffdf5';
     ctx.strokeStyle = '#b91c1c';
@@ -101,11 +102,9 @@ export function drawRowPoster(
         cursor += line.gapBeforeMm;
         const person = byId.get(line.memberId);
         const color =
-          line.kind === 'placeholder' || line.kind === 'martyr' ? '#e60000'
-          : line.kind === 'wife' || line.kind === 'note' ? '#1c1917'
-          : person?.vai_tro === 'con_gai' ? '#0000cc'
-          : line.kind === 'life' && person && inLaw(person) ? '#1c1917'
-          : '#e60000';
+          line.kind === 'placeholder' || line.kind === 'martyr' ? '#b91c1c'
+          : line.kind === 'note' ? '#44403c'
+          : person ? DISPLAY_ROLES[displayRole(person,maternal)].ink : '#b91c1c';
         mmFont(fontSpec.weight, line.fontMm);
         ctx.fillStyle = color;
         ctx.fillText(line.text, box.x + box.w / 2, cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12);

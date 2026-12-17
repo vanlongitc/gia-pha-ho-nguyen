@@ -1,4 +1,4 @@
-import { inLaw, branchParent } from './relations.ts';
+import { inLaw, branchParent, maternalIds } from './relations.ts';
 import { DataWarning, Member } from '../types/genealogy';
 
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
@@ -396,8 +396,10 @@ export function computeEldestSonIds(members: Member[]): {
   directGrandsonIds: Set<string>;
 } {
   const kidsByFather = new Map<string, Member[]>();
+  const maternal = maternalIds(members);
+  const byId = new Map(members.map(m=>[m.id,m]));
   for (const m of members) {
-    if (!m.id_bo) continue;
+    if (!m.id_bo || m.vai_tro !== 'xuat_dinh' || maternal.has(m.id) || byId.get(m.id_bo)?.vai_tro !== 'xuat_dinh') continue;
     const list = kidsByFather.get(m.id_bo);
     if (list) list.push(m);
     else kidsByFather.set(m.id_bo, [m]);

@@ -15,7 +15,8 @@ export function maternalIds(members: Member[]) {
     let cur = inLaw(m) ? index.get(m.id_chong) : m;
     while (cur && !seen.has(cur.id)) {
       seen.add(cur.id);
-      cur = index.get(branchParent(cur, index));
+      const p: Member | undefined = index.get(branchParent(cur, index));
+      cur = p ?? (index.get(cur.id_me)?.vai_tro === 'con_gai' ? index.get(cur.id_me) : undefined);
       if (cur?.vai_tro === 'con_gai') {
         result.add(m.id);
         break;
@@ -53,4 +54,35 @@ export function relativeDraft(
     thu_tu: Math.max(0,...peers.map(m => m.thu_tu)) + 1,
     trang_thai: 'con_song',
   };
+}
+
+/** Presentation only: do not introduce new stored vai_tro values. */
+export type DisplayRole = Member['vai_tro'] | 'ngoai_nam' | 'ngoai_nu';
+export function displayRole(m: Pick<Member,'id'|'vai_tro'>, maternal: ReadonlySet<string>): DisplayRole {
+  if (maternal.has(m.id)) {
+    if (m.vai_tro === 'xuat_dinh') return 'ngoai_nam';
+    if (m.vai_tro === 'con_gai') return 'ngoai_nu';
+  }
+  return m.vai_tro;
+}
+const bloodlineGreen = {label:'', color:'#047857', ink:'#065f46', bg:'#ecfdf5', border:'border-emerald-600', card:'bg-gradient-to-b from-emerald-50 to-white', bar:'bg-emerald-700 text-white', name:'text-emerald-900', badge:'bg-emerald-100 text-emerald-900 border-emerald-200'};
+export const DISPLAY_ROLES = {
+  xuat_dinh: {label:'Suất đinh', color:'#b91c1c', ink:'#991b1b', bg:'#fef2f2', border:'border-red-700', card:'bg-gradient-to-b from-red-50 to-white', bar:'bg-red-800 text-red-50', name:'text-red-950', badge:'bg-red-100 text-red-900 border-red-200'},
+  con_gai: {label:'Con gái dòng họ', color:'#0369a1', ink:'#075985', bg:'#f0f9ff', border:'border-sky-700', card:'bg-gradient-to-b from-sky-50 to-white', bar:'bg-sky-700 text-white', name:'text-sky-950', badge:'bg-sky-100 text-sky-900 border-sky-200'},
+  vo_dau: {label:'Vợ / Con dâu', color:'#be185d', ink:'#9d174d', bg:'#fdf2f8', border:'border-pink-600', card:'bg-gradient-to-b from-pink-50 to-white', bar:'bg-pink-700 text-white', name:'text-pink-800', badge:'bg-pink-100 text-pink-900 border-pink-200'},
+  con_re: {label:'Chồng / Con rể', color:'#c2410c', ink:'#9a3412', bg:'#fff7ed', border:'border-orange-600', card:'bg-gradient-to-b from-orange-50 to-white', bar:'bg-orange-700 text-white', name:'text-orange-800', badge:'bg-orange-100 text-orange-900 border-orange-200'},
+  ngoai_nam: {...bloodlineGreen,label:'Con trai nhánh ngoại'},
+  ngoai_nu: {...bloodlineGreen,label:'Con gái nhánh ngoại'},
+} satisfies Record<DisplayRole,{label:string;color:string;ink:string;bg:string;border:string;card:string;bar:string;name:string;badge:string}>;
+
+/** Preview the derived branch even before a new record has been saved. */
+export function draftIsMaternal(draft: {id_bo?: unknown; id_me?: unknown}, members: Member[], maternal = maternalIds(members)): boolean {
+  const father = members.find(m => m.id === String(draft.id_bo ?? ''));
+  const mother = members.find(m => m.id === String(draft.id_me ?? ''));
+  const anchor = father?.vai_tro === 'con_re' ? mother ?? members.find(m=>m.id===father.id_chong) : father ?? mother;
+  return Boolean(anchor && (anchor.vai_tro === 'con_gai' || maternal.has(anchor.id)));
+}
+
+export function roleLabel(m: Pick<Member,'id'|'vai_tro'>, maternal: ReadonlySet<string>): string {
+  return DISPLAY_ROLES[displayRole(m,maternal)].label;
 }

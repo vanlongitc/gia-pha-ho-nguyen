@@ -1,8 +1,9 @@
+import { draftIsMaternal, maternalIds, roleLabel } from '../utils/relations';
 import { HelpButton } from './HuongDan';
 import { TRO_GIUP_THEO_O } from '../content/huongDan';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Save, Trash2, X } from 'lucide-react';
-import { CSV_COLUMNS, CsvColumnKey, FIELD_LABELS, Member, VAI_TRO_LABELS, isHiddenProfileField, isContactField, showsContactInfo, showsHusbandInfo } from '../types/genealogy';
+import { CSV_COLUMNS, CsvColumnKey, FIELD_LABELS, Member, isHiddenProfileField, isContactField, showsContactInfo, showsHusbandInfo } from '../types/genealogy';
 import { applyHoTenUpper, identityChangeWarnings, isRootRoleGenderChange, kiemNam } from '../utils/genealogyRules';
 import { OrderNumberInput } from './OrderNumberInput';
 import { PersonPicker } from './PersonPicker';
@@ -76,6 +77,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
 
   if (!open || !draft) return null;
 
+  const maternal = maternalIds(allMembers);
+  const externalDraft = draftIsMaternal(draft, allMembers, maternal);
   // Ứng viên Mẹ: các vợ của bố hiện tại; nối theo mẹ thì chính mẹ con_gai đó.
   const draftFather = draft.id_bo ? allMembers.find((m) => m.id === draft.id_bo) : undefined;
   const motherCandidates =
@@ -174,11 +177,12 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       }}
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
                     >
-                      <option value="xuat_dinh">Suất đinh</option>
+                      <option value="xuat_dinh">{externalDraft ? "Con trai nhánh ngoại" : "Suất đinh / Con trai"}</option>
                       <option value="vo_dau">Vợ / Con dâu</option>
-                      <option value="con_gai">Con gái</option>
+                      <option value="con_gai">{externalDraft ? "Con gái nhánh ngoại" : "Con gái dòng họ"}</option>
                       <option value="con_re">Chồng / Con rể</option>
                     </select>
+                    <p className="text-[11px] mt-1 text-emerald-800">Nhánh ngoại tự xác định khi chọn đúng bố/mẹ; không cần chọn mã riêng.</p>
                   </div>
                 );
               }
@@ -422,7 +426,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               </div>
               <div className="text-lg font-extrabold leading-tight">{member.ho_ten}</div>
               <div className="text-xs text-red-100">
-                Đời {member.doi} • {VAI_TRO_LABELS[member.vai_tro]}
+                Đời {member.doi} • {roleLabel(member,maternal)}
                 {member.nam_sinh ? ` • Sinh ${member.nam_sinh}` : ''}
                 {member.ngay_gio_am ? ` • Giỗ ${member.ngay_gio_am}` : ''}
               </div>

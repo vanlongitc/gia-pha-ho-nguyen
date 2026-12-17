@@ -1,4 +1,4 @@
-import { maternalIds } from './utils/relations';
+import { maternalIds, displayRole, DISPLAY_ROLES, roleLabel } from './utils/relations';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -227,7 +227,7 @@ export function App() {
   const filteredMembers = useMemo(() => {
     if (!isAnyFilterActive) return [];
     return store.members.filter((m) => {
-      if (familyFilter === 'ngoai' ? !maternal.has(m.id) : familyFilter !== 'all' && familyFilter !== m.vai_tro) return false;
+      if (familyFilter === 'ngoai' ? !maternal.has(m.id) : familyFilter !== 'all' && familyFilter !== displayRole(m,maternal)) return false;
       if (filterDoi !== 'all' && m.doi !== filterDoi) return false;
       if (filterStatus !== 'all' && m.trang_thai !== filterStatus) return false;
       if (filterAcademic === 'liet_sy') {
@@ -401,18 +401,10 @@ export function App() {
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                    m.vai_tro === 'xuat_dinh'
-                      ? 'bg-red-100 text-red-800'
-                      : m.vai_tro === 'vo_dau'
-                        ? 'bg-stone-200 text-stone-800'
-                        : 'bg-sky-100 text-sky-800'
+                    DISPLAY_ROLES[displayRole(m,maternal)].badge
                   }`}
                 >
-                  {m.vai_tro === 'xuat_dinh'
-                    ? 'Suất đinh'
-                    : m.vai_tro === 'vo_dau'
-                      ? 'Vợ/Dâu'
-                      : m.vai_tro === 'con_re' ? 'Con rể' : 'Con gái'}
+                  {roleLabel(m,maternal)}
                 </span>
               </button>
             ))
@@ -986,6 +978,10 @@ export function App() {
             <select aria-label="Quan hệ" className="px-2 py-1 rounded-lg border border-amber-300 bg-white font-semibold"
               value={familyFilter} onChange={e => setFamilyFilter(e.target.value)}>
               <option value="all">Tất cả quan hệ</option>
+              <option value="xuat_dinh">Suất đinh</option>
+              <option value="con_gai">Con gái dòng họ</option>
+              <option value="ngoai_nam">Con trai nhánh ngoại</option>
+              <option value="ngoai_nu">Con gái nhánh ngoại</option>
               <option value="vo_dau">Con dâu</option>
               <option value="con_re">Con rể</option>
               <option value="ngoai">Nhánh ngoại</option>
@@ -1079,11 +1075,7 @@ export function App() {
                 type="button"
                 onClick={() => jumpAndFocusMember(m, true)}
                 className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
-                  m.vai_tro === 'xuat_dinh'
-                    ? 'bg-red-50 border-red-200 text-red-900 hover:bg-red-100'
-                    : m.vai_tro === 'vo_dau'
-                      ? 'bg-stone-100 border-stone-300 text-stone-900 hover:bg-stone-200'
-                      : 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
+                  DISPLAY_ROLES[displayRole(m,maternal)].badge
                 }`}
               >
                 [Đ{m.doi}] {m.ho_ten}

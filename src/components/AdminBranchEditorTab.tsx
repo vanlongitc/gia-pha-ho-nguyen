@@ -1,3 +1,4 @@
+import { draftIsMaternal, maternalIds } from '../utils/relations';
 import { HelpButton } from './HuongDan';
 import React, { useMemo, useState } from 'react';
 import {
@@ -168,6 +169,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
 
   const warningMemberIds = useMemo(() => new Set(warnings.map((w) => w.memberId)), [warnings]);
 
+  const maternal = useMemo(() => maternalIds(members), [members]);
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   // Unlinked / Cut members tray
@@ -971,7 +973,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                               ? 'Vợ/Dâu (cần nối Chồng)'
                               : u.vai_tro === 'con_gai'
                               ? 'Con gái (cần nối Bố)'
-                              : 'Suất đinh (cần nối Bố)'}
+                              : 'Con trai (cần nối Bố/Mẹ)'}
                           </div>
                         </div>
 
@@ -986,7 +988,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                             onClick={() =>
                               setConnectingSource((prev) => (prev?.id === u.id ? null : u))
                             }
-                            title="Trên máy tính: kéo thả vào thẻ Suất đinh (đỏ) trên sơ đồ"
+                            title="Trên máy tính: kéo thả vào thẻ người thân phù hợp trên sơ đồ"
                             className={`px-2 py-1 rounded-lg font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer ${
                               isConnecting
                                 ? 'bg-amber-500 text-white'
@@ -1221,6 +1223,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   const patch = dirtyEdits[row.id] ?? {};
                   const isDirty = Object.keys(patch).length > 0;
                   const merged = { ...row, ...patch };
+                  const externalDraft = draftIsMaternal(merged,members,maternal);
 
                   return (
                     <tr
@@ -1250,11 +1253,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                               <select
                                 value={String(val)}
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-32 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
+                                className="min-w-44 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
                               >
-                                <option value="xuat_dinh">Suất đinh</option>
+                                <option value="xuat_dinh">{externalDraft ? "Con trai nhánh ngoại" : "Suất đinh / Con trai"}</option>
                                 <option value="vo_dau">Vợ / Con dâu</option>
-                                <option value="con_gai">Con gái</option>
+                                <option value="con_gai">{externalDraft ? "Con gái nhánh ngoại" : "Con gái dòng họ"}</option>
                       <option value="con_re">Chồng / Con rể</option>
                               </select>
                             </td>

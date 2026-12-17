@@ -1,4 +1,4 @@
-import { relativeDraft } from '../utils/relations';
+import { relativeDraft, draftIsMaternal, maternalIds, roleLabel } from '../utils/relations';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Search, Send, UserPlus, X } from 'lucide-react';
 import { PasswordInput } from './PasswordInput';
@@ -19,7 +19,6 @@ import {
   REQUEST_TYPE_LABELS,
   RequestType,
   UserRole,
-  VAI_TRO_LABELS,
   isContactField,
   showsContactInfo,
 } from '../types/genealogy';
@@ -129,6 +128,8 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   const initKeyRef = useRef('');
 
   const activeMember = pickedMember ?? targetMember;
+  const maternal = useMemo(() => maternalIds(allMembers), [allMembers]);
+  const externalDraft = draftIsMaternal({id_bo:draft.id_bo,id_me:draft.id_me},allMembers,maternal);
 
   /** Dựng draft cho một đối tượng + chế độ (sửa / thêm con / thêm vợ). */
   const buildDraft = (
@@ -603,7 +604,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                           <span className="block text-base font-bold text-stone-900">{m.ho_ten}</span>
                         )}
                         <span className="block text-[13px] text-stone-500 mt-0.5">
-                          {VAI_TRO_LABELS[m.vai_tro]}
+                          {roleLabel(m,maternal)}
                           {m.ngay_gio_am ? ` • Giỗ ${m.ngay_gio_am}` : ''}
                         </span>
                       </button>
@@ -702,7 +703,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
               </div>
               <div className="text-lg font-extrabold leading-tight">{activeMember.ho_ten}</div>
               <div className="text-xs text-red-100">
-                Đời {activeMember.doi} • {VAI_TRO_LABELS[activeMember.vai_tro]}
+                Đời {activeMember.doi} • {roleLabel(activeMember,maternal)}
                 {activeMember.nam_sinh ? ` • Sinh ${activeMember.nam_sinh}` : ''}
                 {activeMember.ngay_gio_am ? ` • Giỗ ${activeMember.ngay_gio_am}` : ''}
               </div>
@@ -845,14 +846,14 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                       }}
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
                     >
-                      <option value="xuat_dinh">Con trai (Suất đinh - Đỏ)</option>
-                      <option value="con_gai">Con gái (Xanh)</option>
-                      <option value="vo_dau">Con dâu chưa rõ chồng (Đen)</option>
+                      <option value="xuat_dinh">{externalDraft ? "Con trai nhánh ngoại (Xanh lá)" : "Con trai (Suất đinh - Đỏ)"}</option>
+                      <option value="con_gai">{externalDraft ? "Con gái nhánh ngoại (Xanh lá)" : "Con gái dòng họ (Xanh dương)"}</option>
+                      <option value="vo_dau">Con dâu chưa rõ chồng (Hồng)</option>
                     </select>
                   </div>
                   {draft.vai_tro === 'vo_dau' && (
                     <p className="sm:col-span-3 text-[11px] text-stone-600">
-                      Con dâu chưa rõ danh tính chồng: hiển thị ô riêng mực đen nối từ đời
+                      Con dâu chưa rõ danh tính chồng: hiển thị ô riêng màu hồng nối từ đời
                       trước, xếp cuối trong anh chị em. Khi rõ chồng, Admin chọn chồng để
                       chuyển vào ô của chồng.
                     </p>

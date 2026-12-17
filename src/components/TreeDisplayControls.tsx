@@ -73,10 +73,10 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
       </span>
       <span className={dot}>•</span>
       <span
-        className={`inline-flex items-center gap-1 font-medium ${onHeader ? legendText : 'text-stone-800'}`}
+        className={`inline-flex items-center gap-1 font-medium ${onHeader ? legendText : 'text-pink-800'}`}
       >
         <span
-          className={`w-2.5 h-2.5 rounded-sm bg-stone-800 inline-block ${onHeader ? 'ring-1 ring-amber-200/70' : ''}`}
+          className={`w-2.5 h-2.5 rounded-sm bg-pink-600 inline-block ${onHeader ? 'ring-1 ring-amber-200/70' : ''}`}
         />{' '}
         Vợ/Dâu
       </span>
@@ -88,6 +88,14 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
           className={`w-2.5 h-2.5 rounded-sm bg-sky-700 inline-block ${onHeader ? 'ring-1 ring-amber-200/70' : ''}`}
         />{' '}
         Con gái
+      </span>
+      <span className={dot}>•</span>
+      <span className={`inline-flex items-center gap-1 font-medium ${onHeader ? legendText : 'text-orange-800'}`}>
+        <span className="w-2.5 h-2.5 rounded-sm bg-orange-600 inline-block" /> Chồng/Rể
+      </span>
+      <span className={dot}>•</span>
+      <span className={`inline-flex items-center gap-1 font-medium ${onHeader ? legendText : 'text-emerald-800'}`}>
+        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block" /> Nhánh ngoại
       </span>
       <span className={`hidden sm:inline ${dot}`}>|</span>
       <div className="flex flex-wrap items-center gap-1">

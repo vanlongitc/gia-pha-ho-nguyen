@@ -1,3 +1,4 @@
+import { maternalIds, displayRole, DISPLAY_ROLES } from '../utils/relations';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmerLabel } from '../utils/confirmation';
 import {
@@ -102,6 +103,8 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     () => computeEldestSonIds(members),
     [members]
   );
+
+  const maternal = useMemo(() => maternalIds(members), [members]);
 
   // Default open Đời 1 -> Đời 4, collapse from Đời 5 downwards
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() =>
@@ -730,7 +733,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           <Link2 className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="truncate-vn">
             Đang chọn nhánh nối cho <strong>{connectingSource.ho_ten}</strong> (
-            {connectingSource.vai_tro === 'con_re' ? 'chạm vào thẻ Vợ màu Xanh' : connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng màu Đỏ' : 'chạm vào thẻ Bố màu Đỏ'})
+            {connectingSource.vai_tro === 'con_re' ? 'chạm vào thẻ Vợ' : connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng' : 'chạm vào thẻ Bố/Mẹ'})
           </span>
           <button
             type="button"
@@ -966,6 +969,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
             <OrgMemberCard
               key={card.member.id}
               card={card}
+              maternal={maternal}
               fontEpoch={fontEpoch}
               isSelected={
                 selectedMemberId === card.member.id ||
@@ -1061,6 +1065,7 @@ function XacNhanBadge({ member }: { member: Member }) {
 
 interface OrgMemberCardProps {
   card: PositionedCard;
+  maternal: ReadonlySet<string>;
   /** Lệnh 023: đổi khi phông tải xong để đo lại cỡ chữ tên. */
   fontEpoch?: number;
   isSelected: boolean;
@@ -1097,6 +1102,7 @@ interface OrgMemberCardProps {
 const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
   ({
     card,
+    maternal,
     isSelected,
     isHighlighted,
     isDimmed,
@@ -1131,34 +1137,8 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     const standaloneDaughterInLaw = isStandaloneDaughterInLaw(member);
     const displayWives = standaloneDaughterInLaw ? [member, ...card.wives] : card.wives;
 
-    // Strict Role Color Scheme per ANTIGRAVITY_SPEC.md:
-    // - Đỏ (xuat_dinh): Đàn ông suất đinh trong họ
-    // - Đen (vo_dau): Vợ / Con dâu
-    // - Xanh (con_gai): Con gái trong họ
-    const roleTheme =
-      member.vai_tro === 'xuat_dinh' || standaloneDaughterInLaw
-        ? {
-            border: 'border-red-700',
-            bg: 'bg-gradient-to-b from-red-50 to-white',
-            topBar: 'bg-red-800 text-red-50',
-            nameText: 'text-red-950',
-            roleTag: 'Suất đinh',
-          }
-        : member.vai_tro === 'vo_dau'
-          ? {
-              border: 'border-stone-800',
-              bg: 'bg-gradient-to-b from-stone-100 to-white',
-              topBar: 'bg-stone-800 text-stone-50',
-              nameText: 'text-stone-900',
-              roleTag: !member.id_chong && member.id_bo ? 'Con dâu' : `Vợ${member.thu_tu > 1 ? `${member.thu_tu}` : '/Dâu'}`,
-            }
-          : {
-              border: 'border-sky-700',
-              bg: 'bg-gradient-to-b from-sky-50 to-white',
-              topBar: 'bg-sky-700 text-sky-50',
-              nameText: 'text-sky-950',
-              roleTag: 'Con gái',
-            };
+    const presentation = DISPLAY_ROLES[displayRole(member, maternal)];
+    const roleTheme = {border:presentation.border, bg:presentation.card, topBar:presentation.bar, nameText:presentation.name, roleTag:presentation.label};
 
     const canReceiveConnection =
       editableMode &&
@@ -1319,7 +1299,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
               onClick={(e) => e.stopPropagation()}
               className="rounded px-1 min-h-[19px] flex items-center cursor-default select-none"
             >
-              <div className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px text-red-950 text-[12px]">
+              <div className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px text-pink-900 text-[12px]">
                 - CHƯA RÕ CHỒNG
               </div>
             </div>
@@ -1458,7 +1438,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   height: wifeRowHeight(wife, compactWife, Boolean(avatarUrls?.get(wife.id))),
                 }}
                 className={`border-t border-stone-300/70 rounded px-1 py-0.5 cursor-pointer flex shrink-0 items-center gap-1.5 overflow-hidden ${
-                  wifeSelected ? 'bg-amber-100/80' : ''
+                  wifeSelected ? 'bg-amber-100/80' : wife.vai_tro === 'con_re' ? 'bg-orange-50/70' : 'bg-pink-50/70'
                 } ${wifeHighlighted ? 'bg-amber-200/70' : ''}`}
               >
                 {/* Ảnh đại diện vợ (bản Nâng cấp); có ảnh thì tên được xuống
@@ -1476,7 +1456,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1">
                   <div
-                    className="ten-vn font-display font-bold leading-[1.45] pt-px text-stone-900 flex-1"
+                    className={`ten-vn font-display font-bold leading-[1.45] pt-px flex-1 ${DISPLAY_ROLES[displayRole(wife,maternal)].name}`}
                     style={{
                       fontSize: fitNameFontSize(
                         (wife.vai_tro === 'con_re' ? 'Rể · ' : '') + wife.ho_ten,
@@ -1559,7 +1539,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                               ? 'bg-amber-500 text-white'
                               : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
                           }`}
-                          title="Kéo thả (PC) hoặc chạm (Điện thoại) để nối vào thẻ Chồng màu Đỏ"
+                          title="Kéo thả (PC) hoặc chạm (Điện thoại) để nối vào thẻ Chồng"
                         >
                           <Link2 className="w-2.5 h-2.5" />
                           <span className="text-[9px]">Nối</span>
@@ -1639,7 +1619,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                       ? 'bg-amber-500 text-white'
                       : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
                   }`}
-                  title="Kéo thả (PC) hoặc chạm (Điện thoại) để nối vào thẻ Suất đinh (Đỏ)"
+                  title="Kéo thả (PC) hoặc chạm (Điện thoại) để nối vào thẻ người thân phù hợp"
                 >
                   <Link2 className="w-2.5 h-2.5" />
                   <span>Nối</span>
