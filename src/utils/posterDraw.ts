@@ -39,6 +39,12 @@ export interface PosterTextSettings {
   /** Lệnh 032: khung in đã có sẵn chữ cuộn thư + câu đối (khung Gemini của -Ocach) thì không vẽ chữ đè. */
   khungCoSanChu?: boolean;
 }
+/** Tên họ ở chân trang nếu khung đã có chữ, không viết đè lên chiếu thư. */
+export function posterFooterText(members: Member[], dateStr: string, text?: PosterTextSettings): string {
+  const surname = text?.khungCoSanChu ? text.ten_ho?.trim().toLocaleUpperCase('vi-VN') : '';
+  return `${surname ? 'HỌ ' + surname + ' • ' : ''}Khổ 120×240 cm • ${members.length} người • In ngày ${dateStr}`;
+}
+
 export const DEFAULT_COUPLET_LEFT = 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước';
 export const DEFAULT_COUPLET_RIGHT = 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau';
 // Ảnh nền trống chữ (017): app tự viết cuộn thư + câu đối đúng vị trí cuộn thư và cột câu đối.
@@ -212,7 +218,7 @@ export function drawPoster(
   ctx.fillStyle = '#57534e';
   ctx.textAlign = 'center';
   ctx.fillText(
-    `Khổ 120×240 cm • ${members.length} người • In ngày ${dateStr}`,
+    posterFooterText(members, dateStr, text),
     POSTER_MM.w / 2,
     POSTER_MM.h - 38, // trên viền hoa văn, dưới vùng cây
   );

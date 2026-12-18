@@ -1057,8 +1057,8 @@ export function posterPlanInfo(members: Member[]): string {
 
 /**
  * Lệnh 032: VITE_KHUNG_IN_CO_SAN_CHU=1 khi public/images/print-frame.webp đã có
- * sẵn chữ cuộn thư và câu đối (khung Gemini của bản họ Nguyễn Ô Cách). Khi đó
- * app không vẽ tiêu đề và câu đối đè lên. Mặc định (trống) app tự vẽ như 017.
+ * sẵn chữ cuộn thư và câu đối. Khung đang dùng đã có chữ, nên mặc định
+ * không vẽ thêm; chỉ đặt 0 khi thay ảnh bằng khung trống.
  */
 function khungInCoSanChu(): boolean {
   return KHUNG_IN_CO_SAN_CHU;
@@ -1106,7 +1106,7 @@ export async function renderPosterCanvas(members: Member[], opts?: PosterOptions
   });
   if (frameImg) ctx.drawImage(frameImg, 0, 0, POSTER_MM.w, POSTER_MM.h);
 
-  drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), { ...opts, khungCoSanChu: khungInCoSanChu() });
+  drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), { ...opts, khungCoSanChu: Boolean(frameImg) && khungInCoSanChu() });
   return { canvas, label: 'Khổ lớn 120×240 (xếp theo cành, lệnh 011)' };
 }
 
@@ -1172,6 +1172,6 @@ export async function renderHardPrintCanvas(members: Member[], opts?: PosterOpti
     img.src = '/images/print-frame.webp';
   });
   if (frameImg) ctx.drawImage(frameImg, 0, 0, POSTER_MM.w, POSTER_MM.h);
-  drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), { ...opts, khungCoSanChu: khungInCoSanChu() });
+  drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), { ...opts, khungCoSanChu: Boolean(frameImg) && khungInCoSanChu() });
   return { canvas, label: 'Xuất bản in gia phả (hàng ngang, khổ 120×240)' };
 }

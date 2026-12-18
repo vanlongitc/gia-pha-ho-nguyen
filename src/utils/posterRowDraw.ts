@@ -7,7 +7,7 @@ import type { Member } from '../types/genealogy';
 import { POSTER_MM } from './posterLayout';
 import { ROW_GAPS, type RowLayout } from './posterRowLayout';
 import { POSTER_FONTS } from './posterFonts';
-import { drawGenLabel, drawPosterTitle, type PosterTextSettings } from './posterDraw';
+import { drawGenLabel, drawPosterTitle, posterFooterText, type PosterTextSettings } from './posterDraw';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ctx = any;
@@ -129,7 +129,7 @@ export function drawRowPoster(
   ctx.fillStyle = '#57534e';
   ctx.textAlign = 'center';
   ctx.fillText(
-    `Khổ 120×240 cm • ${members.length} người • In ngày ${dateStr}`,
+    posterFooterText(members, dateStr, text),
     POSTER_MM.w / 2,
     POSTER_MM.h - 38,
   );

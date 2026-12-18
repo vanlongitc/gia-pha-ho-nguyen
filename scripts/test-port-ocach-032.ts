@@ -2,9 +2,9 @@
 // - Khung in có sẵn chữ (VITE_KHUNG_IN_CO_SAN_CHU) thì không vẽ chữ đè.
 // - Chữ huy hiệu riêng (VITE_CHU_HUY_HIEU).
 // - Bảng "Tiến độ xác nhận" có nút cho Admin.
-// Mặc định (không đặt biến) app chạy y như trước 032.
+// Bản này mặc định dùng khung có sẵn chữ.
 import { readFileSync } from 'node:fs';
-import { drawPosterTitle } from '../src/utils/posterDraw';
+import { drawPosterTitle, posterFooterText } from '../src/utils/posterDraw';
 import { genLabelCx, KHUNG_IN_CO_SAN_CHU, POSTER_KHUNG_GEMINI_CAM } from '../src/utils/posterLayout';
 import type { Member } from '../src/types/genealogy';
 
@@ -38,6 +38,9 @@ check('mặc định vẫn vẽ câu đối', a.texts.length > 10, `số chữ $
 const b = fakeCtx();
 drawPosterTitle(b.ctx, members, { ten_ho: 'Nguyễn', khungCoSanChu: true });
 check('khung có sẵn chữ: không vẽ chữ nào đè', b.texts.length === 0, `số chữ ${b.texts.length}`);
+check('khung có sẵn chữ: tên họ chuyển xuống chân trang', posterFooterText(members, '18/12/2026', { ten_ho: 'Nguyễn', khungCoSanChu: true }).startsWith('HỌ NGUYỄN • '));
+check('khung trống: không lặp tên họ dưới chân trang', !posterFooterText(members, '18/12/2026', { ten_ho: 'Nguyễn', khungCoSanChu: false }).includes('HỌ NGUYỄN'));
+if (!process.env.VITE_KHUNG_IN_CO_SAN_CHU?.trim()) check('khung có chữ là mặc định của bản này', KHUNG_IN_CO_SAN_CHU);
 
 // Khung Gemini: nhãn Đời ở tầm chữ câu đối in sẵn dời sang phải chữ (kiểm
 // đầy đủ bằng VITE_KHUNG_IN_CO_SAN_CHU=1 node scripts/kiem-*.mjs).
