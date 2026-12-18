@@ -125,7 +125,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 disabled={busy}
                 className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm"
               >
-                <option value="default">Thành viên / Admin (như cũ)</option>
+                <option value="default">Thành viên / Admin</option>
                 <option value="member2">Thành viên 2</option>
               </select>
             </label>
