@@ -9,6 +9,17 @@
 const adminEmail = ((import.meta.env?.VITE_ADMIN_EMAIL as string | undefined) ?? '').trim();
 const memberEmail = ((import.meta.env?.VITE_MEMBER_EMAIL as string | undefined) ?? '').trim();
 
+const member2Email = ((import.meta.env?.VITE_MEMBER_EMAIL_2 as string | undefined) ?? '').trim();
+
+/** Chỉ tài khoản thành viên thứ hai; không thử Admin khi chọn mục này. */
+export function secondaryMemberAttempts(email = member2Email, primary = memberEmail, admin = adminEmail): LoginAttempt[] {
+  const key = email.trim().toLowerCase();
+  if (!key || [primary, admin].some(v => v.trim().toLowerCase() === key)) return [];
+  return [{ email: email.trim(), asAdmin: false }];
+}
+
+export const hasSecondaryMember = secondaryMemberAttempts().length > 0;
+
 export function loginEmailFor(asAdmin: boolean): string {
   return asAdmin ? adminEmail : memberEmail;
 }

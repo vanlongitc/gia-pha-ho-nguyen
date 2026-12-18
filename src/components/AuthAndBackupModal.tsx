@@ -17,6 +17,7 @@ import { CompareChangesModal } from './CompareChangesModal';
 import { FinalExportSection, type FinalExportReason } from './FinalExportSection';
 import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import { PasswordInput } from './PasswordInput';
+import { hasSecondaryMember } from '../lib/loginAccounts';
 import { serializeMemberChangesCsv } from '../utils/changeLog';
 import {
   ExportRecord,
@@ -34,7 +35,7 @@ import {
 interface LoginModalProps {
   open: boolean;
   currentRole: UserRole;
-  onLogin: (password: string, asAdmin?: boolean) => Promise<UserRole | null>;
+  onLogin: (password: string, asAdmin?: boolean, secondaryMember?: boolean) => Promise<UserRole | null>;
   onLogout: () => void;
   onClose: () => void;
 }
@@ -49,6 +50,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [secondaryMember, setSecondaryMember] = useState(false);
 
   if (!open) return null;
   // Lệnh 037: một ô mật khẩu, một nút ĐĂNG NHẬP. App tự thử tài khoản
@@ -56,7 +58,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const doLogin = async () => {
     if (busy) return;
     setBusy(true);
-    const matched = await onLogin(password);
+    const matched = secondaryMember ? await onLogin(password, undefined, true) : await onLogin(password);
     setBusy(false);
     if (!matched) {
       setErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
@@ -114,9 +116,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           </div>
 
+          {hasSecondaryMember && (
+            <label className="block font-bold text-stone-700">
+              Tài khoản đăng nhập
+              <select
+                value={secondaryMember ? 'member2' : 'default'}
+                onChange={(e) => { setSecondaryMember(e.target.value === 'member2'); setErr(''); setPassword(''); }}
+                disabled={busy}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="default">Thành viên / Admin (như cũ)</option>
+                <option value="member2">Thành viên 2</option>
+              </select>
+            </label>
+          )}
           <div>
             <label className="block font-bold text-stone-700 mb-1">
-              Nhập mật khẩu Thành viên hoặc Admin:
+              {secondaryMember ? 'Nhập mật khẩu Thành viên 2:' : 'Nhập mật khẩu Thành viên hoặc Admin:'}
             </label>
             <PasswordInput
               value={password}

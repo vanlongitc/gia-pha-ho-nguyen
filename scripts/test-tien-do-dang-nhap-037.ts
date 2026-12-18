@@ -4,7 +4,7 @@
 // danh sách chờ duyệt/tranh chấp và nút Duyệt.
 // (2) Màn đăng nhập một ô mật khẩu, một nút ĐĂNG NHẬP: thử Thành viên rồi Admin.
 import { readFileSync } from 'node:fs';
-import { loginAttemptsFor, missingLoginEmailVars } from '../src/lib/loginAccounts';
+import { loginAttemptsFor, missingLoginEmailVars, secondaryMemberAttempts } from '../src/lib/loginAccounts';
 import { doiMatKhau } from '../api/_doiMatKhau';
 
 let failed = 0;
@@ -23,6 +23,10 @@ check('một nút: thử Thành viên trước', auto[0]?.email === 'tv@ho.vn' &
 check('một nút: rồi thử Admin', auto[1]?.email === 'admin@ho.vn' && auto[1]?.asAdmin === true);
 check('một nút: đúng 2 lần thử', auto.length === 2);
 check('asAdmin=false cũng thử cả 2', loginAttemptsFor(false, both).length === 2);
+check('thành viên 2 chỉ thử email riêng', JSON.stringify(secondaryMemberAttempts('tv2@ho.vn', both.member, both.admin)) === JSON.stringify([{email:'tv2@ho.vn',asAdmin:false}]));
+check('thành viên 2 không trùng Admin', secondaryMemberAttempts('ADMIN@HO.VN', both.member, both.admin).length === 0);
+check('thành viên 2 không trùng thành viên cũ', secondaryMemberAttempts('tv@ho.vn', both.member, both.admin).length === 0);
+check('chưa cấu hình thành viên 2 thì không thử', secondaryMemberAttempts('', both.member, both.admin).length === 0);
 const onlyAdmin = loginAttemptsFor(true, both);
 check('bước cần Admin: chỉ thử Admin', onlyAdmin.length === 1 && onlyAdmin[0].asAdmin);
 check('thiếu email Thành viên: chỉ thử Admin',
@@ -94,7 +98,9 @@ check('Theo đời hiện cho mọi người (sau bảng chi, trước phần ch
   const ADMIN = { id: 'u-admin', email: 'admin@ho.local', app_metadata: { role: 'admin' } };
   const MEMBER = { id: 'u-member', email: 'tv@ho.local', app_metadata: { role: 'member' } };
   const passwords: Record<string, string> = { 'admin@ho.local': 'Admin-cu-123', 'tv@ho.local': 'thanhvien-2026' };
-  const users = [ADMIN, MEMBER];
+  const MEMBER2 = { id: 'u-member2', email: 'tv2@ho.local', app_metadata: { role: 'member' } };
+  passwords[MEMBER2.email] = 'member2-example-2026';
+  const users = [ADMIN, MEMBER, MEMBER2];
   let puts = 0;
   const fn = async (url: string, init: RequestInit = {}) => {
     const headers = (init.headers ?? {}) as Record<string, string>;
@@ -118,11 +124,13 @@ check('Theo đời hiện cho mọi người (sau bảng chi, trước phần ch
     }
     return json({}, 404);
   };
-  const env = { supabaseUrl: URL0, serviceKey: KEY, memberEmail: 'tv@ho.local' };
+  const env = { supabaseUrl: URL0, serviceKey: KEY, memberEmail: 'tv@ho.local', member2Email: 'tv2@ho.local' };
   const req = (newPassword: string) => ({ token: 'tok-admin', target: 'admin', currentAdminPassword: 'Admin-cu-123', newPassword });
   const r1 = await doiMatKhau(req('thanhvien-2026'), env, fn);
   check('đổi Admin trùng mk Thành viên → từ chối', r1.status === 400 && /trùng mật khẩu Thành viên/.test(String(r1.body.error)));
   check('trùng thì không đổi gì', puts === 0 && passwords['admin@ho.local'] === 'Admin-cu-123');
+  const rMember2 = await doiMatKhau(req('member2-example-2026'), env, fn);
+  check('đổi Admin trùng mk Thành viên 2 → từ chối', rMember2.status === 400 && puts === 0);
   const r2 = await doiMatKhau(req('Admin-moi-2026'), env, fn);
   check('đổi Admin khác mk Thành viên → được', r2.status === 200 && passwords['admin@ho.local'] === 'Admin-moi-2026');
 }

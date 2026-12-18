@@ -44,6 +44,7 @@ export async function POST(req: Request): Promise<Response> {
         publicKey: process.env.VITE_SUPABASE_ANON_KEY || '',
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
         memberEmail: process.env.VITE_MEMBER_EMAIL || '',
+        member2Email: process.env.VITE_MEMBER_EMAIL_2 || '',
       },
     );
     return json(result.body, result.status);

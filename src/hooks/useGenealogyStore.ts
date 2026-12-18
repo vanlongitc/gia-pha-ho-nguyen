@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { loginAttemptsFor, missingLoginEmailVars } from '../lib/loginAccounts';
+import { loginAttemptsFor, missingLoginEmailVars, secondaryMemberAttempts } from '../lib/loginAccounts';
 import {
   AppSettings,
   CSV_COLUMNS,
@@ -1237,12 +1237,13 @@ export function useGenealogyStore() {
   // rồi email Admin, mật khẩu khớp tài khoản nào thì vào với quyền đó.
   // Lần thử sai không làm mất phiên đang có. asAdmin = true: chỉ thử Admin.
   const loginWithPassword = useCallback(
-    async (password: string, asAdmin?: boolean): Promise<UserRole | null> => {
+    async (password: string, asAdmin?: boolean, secondaryMember = false): Promise<UserRole | null> => {
       if (!supabase) return null;
       const pw = password.trim();
       if (!pw) return null;
-      const attempts = loginAttemptsFor(asAdmin);
-      const missing = missingLoginEmailVars(asAdmin);
+      const member2Only = secondaryMember && !asAdmin;
+      const attempts = member2Only ? secondaryMemberAttempts() : loginAttemptsFor(asAdmin);
+      const missing = member2Only ? (attempts.length ? [] : ['VITE_MEMBER_EMAIL_2']) : missingLoginEmailVars(asAdmin);
       if (attempts.length === 0) {
         showToast(
           `Chưa cấu hình ${missing.join(', ')} (email tài khoản đăng nhập) trong biến môi trường. Xem README bước 5.`,
@@ -1258,7 +1259,7 @@ export function useGenealogyStore() {
         if (error || !data.user) continue;
         const r = data.user.app_metadata?.role;
         const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
-        if (!role || (attempt.asAdmin && role !== 'admin')) {
+        if (!role || (attempt.asAdmin && role !== 'admin') || (member2Only && role !== 'member')) {
           await supabase.auth.signOut();
           return null;
         }

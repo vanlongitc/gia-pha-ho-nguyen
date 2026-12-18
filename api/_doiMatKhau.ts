@@ -23,6 +23,8 @@ export interface DoiMatKhauEnv {
   requireRateLimit?: boolean;
   /** Email tài khoản Thành viên (VITE_MEMBER_EMAIL), dùng khi có nhiều tài khoản role member. */
   memberEmail?: string;
+  /** Email thành viên thứ hai: không cho mật khẩu Admin trùng tài khoản dùng chung. */
+  member2Email?: string;
 }
 
 export interface DoiMatKhauInput {
@@ -194,11 +196,11 @@ export async function doiMatKhau(
   // Mật khẩu Admin mới mà trùng mật khẩu Thành viên thì Admin sẽ chỉ vào được
   // quyền Thành viên. Thử đăng nhập email Thành viên bằng mật khẩu mới: vào
   // được nghĩa là trùng, không đổi. (Cần biến VITE_MEMBER_EMAIL trên Vercel.)
-  if (target === 'admin' && env.memberEmail && env.memberEmail.trim()) {
+  for (const email of target === 'admin' ? [...new Set([env.memberEmail, env.member2Email].map(v => (v || '').trim().toLowerCase()).filter(Boolean))] : []) {
     const sameRes = await fetchFn(`${base}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: passwordHeaders,
-      body: JSON.stringify({ email: env.memberEmail.trim(), password: next }),
+      body: JSON.stringify({ email, password: next }),
     });
     if (sameRes.ok) {
       const same = await readJson(sameRes);
