@@ -39,7 +39,13 @@ const nguoi = (p: Partial<Member>): Member =>
   }) as unknown as Member;
 check('sinh + mất đủ ngày', posterLifeText(nguoi({ nam_sinh: '1868', ngay_mat: '19/08/1903' })) === '1868 – 1903'); // lệnh 028: bản in chỉ năm
 check('chỉ năm', posterLifeText(nguoi({ nam_sinh: '1895', ngay_mat: '1933' })) === '1895 – 1933');
-check('còn sống', posterLifeText(nguoi({ nam_sinh: '1975', trang_thai: 'con_song' })) === '1975 –');
+check('còn sống chỉ in năm sinh', posterLifeText(nguoi({ nam_sinh: '1975', trang_thai: 'con_song' })) === '1975');
+check('còn sống sinh đủ ngày chỉ in năm', posterLifeText(nguoi({ nam_sinh: '19/08/1993', trang_thai: 'con_song' })) === '1993');
+check('còn sống đo ô không có gạch', posterLifeText(nguoi({ nam_sinh: '1993', trang_thai: 'con_song' }), true) === '1993');
+check('còn sống không in năm mất cũ', posterLifeText(nguoi({ nam_sinh: '1993', ngay_mat: '2020', trang_thai: 'con_song' })) === '1993');
+check('đã mất chưa rõ năm mất giữ dấu gạch', posterLifeText(nguoi({ nam_sinh: '1900' })) === '1900 –');
+const family = personTextLines(nguoi({ id: 'P', nam_sinh: '1993', trang_thai: 'con_song' }), [nguoi({ id: 'W', vai_tro: 'vo_dau', nam_sinh: '1992', trang_thai: 'con_song' }), nguoi({ id: 'R', vai_tro: 'con_re', nam_sinh: '1990', trang_thai: 'con_song' })], 160);
+check('người chính, vợ và rể còn sống đều chỉ năm sinh', family.filter(l => l.kind === 'life').map(l => l.text).join('|') === '1993|1992|1990');
 check('thiếu năm sinh', posterLifeText(nguoi({ ngay_mat: '1903-08-19' })) === '– 1903'); // lệnh 028
 check('chỉ có giỗ âm', posterLifeText(nguoi({ ngay_gio_am: '24/1' })) === '24/01');
 check('người sống không in giỗ', posterLifeText(nguoi({ trang_thai: 'con_song', ngay_gio_am: '24/1' })) === '');

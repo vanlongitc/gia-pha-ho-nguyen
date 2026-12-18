@@ -1,6 +1,6 @@
 import { inLaw, branchParent, maternalIds, displayRole, DISPLAY_ROLES, type DisplayRole } from './relations.ts';
 import { Member } from '../types/genealogy';
-import { layoutPoster, measurePoster, posterChosenOptions, POSTER_MM, KHUNG_IN_CO_SAN_CHU, type PosterLayoutOptions } from './posterLayout';
+import { layoutPoster, measurePoster, posterChosenOptions, POSTER_MM, KHUNG_IN_CO_SAN_CHU, posterLifeText, type PosterLayoutOptions } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
 import { drawPoster } from './posterDraw';
 import { layoutRowPoster, measureRowPoster, type RowLayoutOptions } from './posterRowLayout';
@@ -489,7 +489,7 @@ async function loadAvatarImages(
 
 function lifeTextOf(m: Member): string {
   // Chuẩn anh chốt 11/12: dưới tên chỉ năm sinh - năm mất, ngày giỗ ở badge phải.
-  return lifeTextYearsOnly(m);
+  return m.trang_thai === 'con_song' ? posterLifeText(m) : lifeTextYearsOnly(m);
 }
 
 function drawFamilyCard(
@@ -690,7 +690,7 @@ function drawFamilyCard(
     }
     // Dòng dưới: năm (chỉ năm) bên trái, huy hiệu bên phải.
     const wifeLifeTop = wifeNameTop + 16 * k;
-    const wifeLife = lifeTextYearsOnly(wife);
+    const wifeLife = lifeTextOf(wife);
     const wBw = badgesWidth(ctx, wSpecs, k);
     if (wife.nam_sinh || wife.ngay_mat) {
       setFont(ctx, 400, 10 * k);

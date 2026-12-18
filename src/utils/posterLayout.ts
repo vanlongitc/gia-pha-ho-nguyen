@@ -190,16 +190,17 @@ export function posterGioText(v: string): string {
 /**
  * Dòng ngày tháng trên bản in:
  * "1868 – 1903" (năm sinh – năm mất; lệnh 028: ngày mất đủ cũng chỉ in năm),
- * "1975 –" (còn sống / chưa rõ năm mất), "– 1903" (thiếu năm sinh).
+ * "1975" (còn sống), "1975 –" (đã mất nhưng chưa rõ năm mất), "– 1903" (thiếu năm sinh).
  * Không có năm nào: ngày giỗ âm "24/01". Không có gì: rỗng, không ghi "?".
  */
 export function posterLifeParts(m: Member, deDo = false): string[] {
   const yB = yearOf(m.nam_sinh);
+  if (m.trang_thai === 'con_song') return yB ? [yB] : [];
   const dM = deDo ? deathTextDo(m.ngay_mat) : deathText(m.ngay_mat);
   if (yB && dM) return [`${yB} –`, dM];
   if (yB) return [`${yB} –`];
   if (dM) return [`– ${dM}`];
-  const gio = m.trang_thai === 'con_song' ? '' : posterGioText(m.ngay_gio_am);
+  const gio = posterGioText(m.ngay_gio_am);
   return gio ? [gio] : [];
 }
 export function posterLifeText(m: Member, deDo = false): string {
