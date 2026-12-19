@@ -1261,8 +1261,8 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
             style={{ height: ROOT_DRAGON_H }}
           >
             <img
-              src="/images/ui-title-banner.png"
-              alt="Gia phả dòng tộc"
+              src="/images/ui-title-banner-dragons.png"
+              alt="Gia phả dòng tộc — đôi rồng chầu chiếu thư"
               className="w-full h-full object-contain bg-[#f7ead0]"
               draggable={false}
             />

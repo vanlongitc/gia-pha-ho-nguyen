@@ -455,12 +455,14 @@ export function App() {
   if (store.role === 'guest') {
     return (
       <div className="h-dvh w-screen flex flex-col items-center justify-center overflow-hidden bg-[#f7ead0] text-stone-900 px-4">
-        <div className="relative w-full max-w-xl">
-          <div className="absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-lg bg-red-950 text-xl font-bold text-amber-200" aria-label="Huy hiệu họ Nguyễn">N</div>
+        <div className="w-full max-w-3xl shrink-0">
           <img
-            src="/images/ui-title-banner.png"
-            alt="Gia phả họ Nguyễn"
-            className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
+            src="/images/ui-title-banner-dragons.png"
+            alt="Gia phả dòng tộc — đôi rồng chầu chiếu thư"
+            width={888}
+            height={167}
+            className="block w-full h-auto rounded-lg"
+            draggable={false}
           />
         </div>
         <div className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center">
