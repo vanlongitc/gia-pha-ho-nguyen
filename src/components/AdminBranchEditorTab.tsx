@@ -871,7 +871,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
 
       {/* 2A. Visual Drag-Cut-Connect Workspace */}
       {subMode === 'VISUAL_TREE' ? (
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        <div className="flex-1 flex flex-col lg:flex-row min-w-0 min-h-0 overflow-hidden">
           {/* Left/Top Tray: Khay Chưa nối (lệnh 013: tiến độ, lọc đời, gợi ý bố, nối theo nhà) */}
           <div className="w-full lg:w-96 bg-white border-b lg:border-b-0 lg:border-r border-stone-200 flex flex-col max-h-[60vh] lg:max-h-full shrink-0">
             <div className="px-3.5 py-2.5 bg-stone-100 border-b border-stone-200 space-y-2">
@@ -1092,7 +1092,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           </div>
 
           {/* Right/Main Interactive Org Chart Canvas in Editable Mode */}
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
             <OrgChartCanvas
               members={members}
               selectedMemberId={null}

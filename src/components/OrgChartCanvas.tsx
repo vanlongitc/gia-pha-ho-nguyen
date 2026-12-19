@@ -162,7 +162,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   );
 
   const [transform, setTransform] = useState({ x: 40, y: 30, scale: 1 });
-  const [zoomControlsOpen, setZoomControlsOpen] = useState(false);
+  const [zoomControlsOpen, setZoomControlsOpen] = useState(editableMode);
   const zoomToggleRef = useRef<HTMLButtonElement>(null);
   // Lệnh 023: cỡ chữ tên đo bằng phông thật; khi Be Vietnam Pro tải xong (iPhone
   // thường chậm hơn) thì tính lại để tên vừa khung, không bị dấu tích đè.
@@ -183,7 +183,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   const scaleClass = (vw: number) => (vw < 640 ? 'phone' : vw < 1024 ? 'tablet' : 'pc');
   const savedScale = (vw: number): number | null => {
     try {
-      const v = Number(localStorage.getItem(`gia_pha_tree_scale_${scaleClass(vw)}`));
+      const v = Number(localStorage.getItem(`gia_pha_tree_scale_${editableMode ? 'editor_' : ''}${scaleClass(vw)}`));
       return v >= 0.16 && v <= 2.2 ? v : null;
     } catch { return null; }
   };
@@ -231,7 +231,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     const el = containerRef.current;
     if (!el) return;
     const update = () => {
-      setViewportSize({ width: el.clientWidth || 1000, height: el.clientHeight || 700 });
+      setViewportSize({ width: el.clientWidth, height: el.clientHeight });
     };
     update();
     const ro = new ResizeObserver(update);
@@ -242,59 +242,58 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   const centerOnRoot = useCallback(
     (customLayout = layout) => {
       const el = containerRef.current;
-      const vw = el?.clientWidth || viewportSize.width;
-      if (customLayout.cards.length === 0) return;
+      const vw = el?.clientWidth ?? 0;
+      const vh = el?.clientHeight ?? 0;
+      if (!vw || !vh || customLayout.cards.length === 0) return false;
 
-      // Center horizontally on the root card (first card) at comfortable top offset
+      // Measure the actual canvas, not the whole page or the intrinsic tree width.
       const rootCard = customLayout.cards[0];
-      const targetScale = savedScale(vw) ?? (vw < 640 ? 0.9 : 1.0);
+      const preferredScale = savedScale(vw) ?? (vw < 640 ? 0.9 : 1.0);
+      // Editor has less space than the main tree; keep the founder card visible.
+      const targetScale = editableMode
+        ? Math.max(0.16, Math.min(preferredScale, (vw - 24) / rootCard.width, (vh - 48) / rootCard.height))
+        : preferredScale;
       const rootCenterX = rootCard.x + rootCard.width / 2;
       const nextX = vw / 2 - rootCenterX * targetScale;
-      const nextY = 76; // below the 64px heritage header strip
+      const nextY = editableMode ? 24 - rootCard.y * targetScale : 76;
       setTransform({ x: nextX, y: nextY, scale: targetScale });
+      return true;
     },
-    [layout, viewportSize.width]
+    [layout, viewportSize.width, viewportSize.height, editableMode]
   );
 
   // Sau Đời 1–4/Mở hết/Thu gọn (hoặc đổi gốc nhánh): layout mới xong mới
   // căn khung nhìn về Cụ Tổ/gốc nhánh, cây luôn trong tầm nhìn.
   useEffect(() => {
     if (pendingCenterRef.current && layout.cards.length > 0) {
+      const el = containerRef.current;
+      if (!el?.clientWidth || !el.clientHeight) return;
       pendingCenterRef.current = false;
       if (singleDoi) {
         // Hàng một đời rất rộng: mở ở mức phóng đọc được tên/năm (không thu
         // vừa màn hình làm chữ li ti), căn trái, kéo ngang xem tiếp như cây.
-        const el = containerRef.current;
-        const vw = el?.clientWidth || viewportSize.width;
+        const vw = el.clientWidth;
         const fitScale = (vw - 48) / Math.max(layout.bounds.width, 400);
         const readableScale = vw < 640 ? 0.9 : 1.0;
         const scale = Math.min(readableScale, Math.max(fitScale, readableScale));
         setTransform({
           x: layout.bounds.width * scale <= vw - 48 ? (vw - layout.bounds.width * scale) / 2 : 24,
-          y: 76,
+          y: editableMode ? 24 - layout.cards[0].y * scale : 76,
           scale,
         });
       } else {
         centerOnRoot(layout);
       }
     }
-  }, [layout, centerOnRoot, singleDoi, viewportSize.width, centerTick]);
+  }, [layout, centerOnRoot, singleDoi, viewportSize.width, viewportSize.height, centerTick, editableMode]);
 
   // Center on initial mount and when focusedRootId changes
   const didInitCenterRef = useRef(false);
   useEffect(() => {
     if (!didInitCenterRef.current && layout.cards.length > 0) {
-      didInitCenterRef.current = true;
-      centerOnRoot(layout);
+      didInitCenterRef.current = centerOnRoot(layout);
     }
   }, [centerOnRoot, layout]);
-
-  useEffect(() => {
-    if (didInitCenterRef.current) {
-      const timer = setTimeout(() => centerOnRoot(), 40);
-      return () => clearTimeout(timer);
-    }
-  }, [focusedRootId]);
 
   const fitEntireTree = useCallback(() => {
     const el = containerRef.current;
@@ -358,13 +357,13 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     const t = setTimeout(() => {
       try {
         localStorage.setItem(
-          `gia_pha_tree_scale_${scaleClass(viewportSize.width)}`,
+          `gia_pha_tree_scale_${editableMode ? 'editor_' : ''}${scaleClass(viewportSize.width)}`,
           String(transform.scale),
         );
       } catch { /* ignore */ }
     }, 300);
     return () => clearTimeout(t);
-  }, [transform.scale, viewportSize.width]);
+  }, [transform.scale, viewportSize.width, editableMode]);
 
   // Wheel zoom around mouse pointer
   useEffect(() => {
@@ -689,7 +688,29 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   }, []);
 
   return (
-    <div className="relative flex-1 w-full h-full overflow-hidden bg-[#f7ead0] select-none">
+    <div className="relative flex flex-col flex-1 min-w-0 min-h-0 w-full overflow-hidden bg-[#f7ead0] select-none">
+      {/* Generation controls reserve their own space rather than covering the tree. */}
+      {!hideLegendBar && (
+        <div
+          data-no-pan="true"
+          className="relative shrink-0 z-10 mx-3 mt-2 mb-1 max-h-[40%] overflow-y-auto bg-white/95 border border-amber-900/15 rounded-xl px-2.5 py-1.5 shadow-sm"
+        >
+          <TreeDisplayControls
+            actions={{
+              expandDefault: expandDefaultDoi1To4,
+              expandAll: expandAllGenerations,
+              collapseTop: collapseToTop,
+              showSingleGeneration,
+              generations,
+              generationCounts,
+              singleDoi,
+              activeMode: displayMode,
+            }}
+          />
+        </div>
+      )}
+
+      <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
       {/* Subtle heritage grid pattern */}
       <div
         className="absolute inset-0 pointer-events-none opacity-35"
@@ -733,28 +754,6 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           >
             Hủy
           </button>
-        </div>
-      )}
-
-      {/* Top-Left Legend & Quick Generation Controls — chỉ hiện nổi trên cây
-          ở tab Sửa (editableMode); màn chính App đưa lên header/nút xổ xuống. */}
-      {!hideLegendBar && (
-        <div
-          data-no-pan="true"
-          className="absolute top-[72px] left-3 z-10 bg-white/92 backdrop-blur-sm border border-amber-900/15 rounded-xl px-2.5 py-1.5 shadow-sm"
-        >
-          <TreeDisplayControls
-            actions={{
-              expandDefault: expandDefaultDoi1To4,
-              expandAll: expandAllGenerations,
-              collapseTop: collapseToTop,
-              showSingleGeneration,
-              generations,
-              generationCounts,
-              singleDoi,
-              activeMode: displayMode,
-            }}
-          />
         </div>
       )}
 
@@ -890,7 +889,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="tree-viewport relative z-[6] w-full h-full cursor-grab active:cursor-grabbing touch-none"
+        className="tree-viewport absolute inset-0 z-[6] overflow-hidden cursor-grab active:cursor-grabbing touch-none"
       >
         <div
           style={{
@@ -1058,6 +1057,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
             />
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
