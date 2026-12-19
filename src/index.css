@@ -97,3 +97,31 @@
   font-weight: 600;
   font-display: swap;
 }
+
+
+/* iPhone standalone PWA: viewport-fit=cover draws under the system bars.
+   Fixed layers do not inherit spacing from the regular page layout. */
+.pwa-safe-member-drawer {
+  right: env(safe-area-inset-right, 0px);
+  width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
+.pwa-safe-member-header {
+  padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
+}
+.pwa-safe-member-close {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
+.pwa-safe-overlay {
+  --dialog-gap: 0.75rem;
+  padding-top: calc(var(--dialog-gap) + env(safe-area-inset-top, 0px));
+  padding-right: calc(var(--dialog-gap) + env(safe-area-inset-right, 0px));
+  padding-bottom: calc(var(--dialog-gap) + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(var(--dialog-gap) + env(safe-area-inset-left, 0px));
+}
+@media (min-width: 640px) {
+  .pwa-safe-overlay { --dialog-gap: 1.25rem; }
+}
+.pwa-safe-dialog {
+  max-height: min(92vh, 100%);
+  min-height: 0;
+}

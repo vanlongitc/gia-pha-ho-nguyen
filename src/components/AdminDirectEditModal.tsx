@@ -398,8 +398,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   const sameName = sameNameInDoi(allMembers, draft.ho_ten, draft.doi, draft.id);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden">
+    <div className="pwa-safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5 backdrop-blur-[1px]">
+      <div className="pwa-safe-dialog bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden">
         <div className="px-5 py-3.5 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold">
@@ -412,7 +412,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+            aria-label="Đóng"
+            className="w-11 h-11 shrink-0 grid place-items-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

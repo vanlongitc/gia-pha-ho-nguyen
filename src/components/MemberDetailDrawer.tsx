@@ -232,14 +232,14 @@ export function MemberDetailDrawer({
     <div className="fixed inset-0 z-40" onClick={onClose}>
       <div className="absolute inset-0 bg-black/40" />
       <div
-        className="absolute right-0 top-0 h-dvh w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden"
+        className="pwa-safe-member-drawer absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Lệnh 027: khung 3 phần. Đầu (tên) và chân (xác nhận + nút) cố định, chỉ phần giữa cuộn. */}
-        <div data-vung="dau" className="shrink-0 relative z-20 px-5 py-5 pr-16 text-white shadow-md" style={{ background: avatarColor }}>
+        <div data-vung="dau" className="pwa-safe-member-header shrink-0 relative z-20 px-5 py-5 pr-16 text-white shadow-md" style={{ background: avatarColor }}>
           <button
             type="button"
-            className="absolute top-3 right-3 z-10 w-11 h-11 flex items-center justify-center rounded-lg bg-white/20 hover:bg-white/40 text-white cursor-pointer"
+            className="pwa-safe-member-close absolute top-3 right-3 z-10 w-11 h-11 flex items-center justify-center rounded-lg bg-white/20 hover:bg-white/40 text-white cursor-pointer"
             onClick={onClose}
             aria-label="Đóng"
           >
@@ -858,7 +858,7 @@ export function MemberDetailDrawer({
 
       {avatarZoom && avatarUrl && (
         <div
-          className="fixed inset-0 z-[70] bg-black/90 flex flex-col items-center justify-center p-4"
+          className="pwa-safe-overlay fixed inset-0 z-[70] bg-black/90 flex flex-col items-center justify-center p-4"
           onClick={() => setAvatarZoom(false)}
         >
           <button
@@ -872,7 +872,7 @@ export function MemberDetailDrawer({
           <img
             src={avatarUrl}
             alt={member.ho_ten}
-            className="max-w-full max-h-[82vh] rounded-xl object-contain"
+            className="min-h-0 max-w-full max-h-[82vh] rounded-xl object-contain"
             onClick={(e) => e.stopPropagation()}
           />
           <p className="mt-3 text-white font-bold text-base">{member.ho_ten}</p>
